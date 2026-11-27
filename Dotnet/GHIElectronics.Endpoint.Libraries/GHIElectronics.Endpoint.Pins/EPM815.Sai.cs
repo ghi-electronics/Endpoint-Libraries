@@ -59,13 +59,16 @@ namespace GHIElectronics.Endpoint.Pins {
                     throw new InvalidOperationException($"This firmware has no {b.Name}: update the board's firmware");
                 }
 
-                // MCLK (12.288 MHz at 48 kHz) and the bit clock switch fast:
-                // medium speed edges. SD B is an input.
+                // Low speed edges on every pin, as ST's own boards (slew-rate 0),
+                // MCLK (12.288 MHz at 48 kHz) included. Faster edges couple into
+                // nearby wires: with medium edges on jumper wires, most I2C
+                // transfers to the codec failed while audio ran (38 of 200 OK;
+                // 200 of 200 with low edges).
                 var connected = PeripheralPins.Connect(b.Name,
-                    new PinFunction(b.Mclk, Alternate, Speed: Speed.Medium),
-                    new PinFunction(b.Sck, Alternate, Speed: Speed.Medium),
-                    new PinFunction(b.Fs, Alternate, Speed: Speed.Medium),
-                    new PinFunction(b.SdA, Alternate, Speed: Speed.Medium),
+                    new PinFunction(b.Mclk, Alternate),
+                    new PinFunction(b.Sck, Alternate),
+                    new PinFunction(b.Fs, Alternate),
+                    new PinFunction(b.SdA, Alternate),
                     new PinFunction(b.SdB, Alternate));
                 try {
                     foreach (var module in Modules) {
