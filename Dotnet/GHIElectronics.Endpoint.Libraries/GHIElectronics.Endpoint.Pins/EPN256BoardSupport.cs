@@ -53,6 +53,11 @@ namespace GHIElectronics.Endpoint.Pins {
         public void SerialPortUnInitialize(string portName) =>
             EPN256.SerialPort.UnInitialize(portName);
 
+        public void SaiInitialize(string port) => EPN256.Sai.Initialize(port);
+        public void SaiUnInitialize(string port) => EPN256.Sai.UnInitialize(port);
+        public string SaiGetPlaybackDeviceName(string port) => EPN256.Sai.GetPlaybackDeviceName(port);
+        public string SaiGetRecordingDeviceName(string port) => EPN256.Sai.GetRecordingDeviceName(port);
+
         public AnalogInput[] AdcInputs => EPN256.Adc.Inputs;
         public AnalogInput? AdcFind(int pin) => EPN256.Adc.Find(pin);
 

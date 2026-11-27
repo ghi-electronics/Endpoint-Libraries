@@ -183,6 +183,12 @@ namespace GHIElectronics.Endpoint.Pins {
             public const string Can2 = EPM815.Can.Can2;
         }
 
+        /// <summary>SAIs (I2S/TDM audio) bonded on EP-Domino24. Same strings as <see cref="EPM815.Sai"/>.</summary>
+        public static class Sai {
+            /// <summary>SAI2 header: PE0 (MCLK), PD13 (SCK), PD12 (FS A), PD11 (SD A, out), PF11 (SD B, in). Shares PD12/PD13 with I2C1.</summary>
+            public const string Sai2 = EPM815.Sai.Sai2;
+        }
+
         /// <summary>PWM-capable pins bonded on EP-Domino24.</summary>
         public static class Pwm {
             /// <summary>PWM pins. Subset of <see cref="EPM815.Pwm.Pin"/>.</summary>
