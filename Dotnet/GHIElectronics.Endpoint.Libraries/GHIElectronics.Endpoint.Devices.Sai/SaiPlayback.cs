@@ -44,6 +44,7 @@ namespace GHIElectronics.Endpoint.Devices.Sai {
         private nint pcm;
         private int head, count;              // queued samples in the ring
         private long committed;               // frames handed to the sender (audio and silence)
+        private long audioEnd;                // position just after the last written sample
         private long sent;                    // frames given to the SAI
         private long heardAtLastCheck;        // sent - SAI delay, at lastCheckTicks
         private long lastCheckTicks;
@@ -138,7 +139,7 @@ namespace GHIElectronics.Endpoint.Devices.Sai {
                 if (this.running) {
                     return;
                 }
-                this.committed = this.sent = this.heardAtLastCheck = this.lastPosition = 0;
+                this.committed = this.sent = this.heardAtLastCheck = this.lastPosition = this.audioEnd = 0;
                 this.lastCheckTicks = Stopwatch.GetTimestamp();
                 this.failure = null;
                 var r = Alsa.Prepare(this.pcm);
@@ -187,6 +188,7 @@ namespace GHIElectronics.Endpoint.Devices.Sai {
                 this.ThrowIfDisposed();
                 this.ThrowIfFailed();
                 var start = this.committed + this.count / this.Channels;
+                this.audioEnd = start + samples.Length / this.Channels;
                 while (samples.Length > 0) {
                     var free = this.queue.Length - this.count;
                     if (free == 0) {
@@ -223,6 +225,7 @@ namespace GHIElectronics.Endpoint.Devices.Sai {
         public void Clear() {
             lock (this.gate) {
                 this.head = this.count = 0;
+                this.audioEnd = Math.Min(this.audioEnd, this.committed); // what reached the SAI still plays
                 Monitor.PulseAll(this.gate);
             }
         }
@@ -253,8 +256,20 @@ namespace GHIElectronics.Endpoint.Devices.Sai {
             }
         }
 
-        /// <summary>Queued audio not heard yet (queue and SAI buffer)</summary>
-        public TimeSpan Pending => TimeSpan.FromSeconds((double)(this.EndPosition - this.Position) / this.SampleRate);
+        /// <summary>
+        /// Written audio not heard yet (in the queue and the SAI's buffer).
+        /// Zero once the last written sample has been heard: the silence sent
+        /// between writes does not count.
+        /// </summary>
+        public TimeSpan Pending {
+            get {
+                long end;
+                lock (this.gate) {
+                    end = this.audioEnd;
+                }
+                return TimeSpan.FromSeconds((double)Math.Max(0, end - this.Position) / this.SampleRate);
+            }
+        }
 
         /// <summary>Waits until everything written has been heard</summary>
         /// <returns>False if <paramref name="timeout"/> passed first</returns>
@@ -264,7 +279,7 @@ namespace GHIElectronics.Endpoint.Devices.Sai {
                 long end;
                 lock (this.gate) {
                     this.ThrowIfFailed();
-                    end = this.committed + this.count / this.Channels;
+                    end = this.audioEnd;   // not the silence sent after it
                 }
                 if (this.Position >= end) {
                     return true;
