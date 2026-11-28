@@ -474,6 +474,9 @@ void Enable(Type type) {
         "rtl8192cu",         // older rtlwifi driver for same chip family
         "ath9k_htc",         // Atheros AR9170/AR9271 USB
         "mt76x2u",           // MediaTek MT7612U
+        "mt7601u",           // MediaTek/Ralink MT7601U (148f:7601, "802.11n USB Wireless LAN Card")
+        "88x2bu",            // Realtek RTL8812BU/8822BU (TP-Link Archer T3U, T3U Plus, T4U v3); EPM815 firmware
+        "88XXau",            // Realtek RTL8812AU/8821AU (TP-Link Archer T4U v1/v2); EPM815 firmware
         "brcmfmac",          // Broadcom BCM43xx (incl. BCM43143 USB)
     };
     if (type == Type::Ethernet) {
