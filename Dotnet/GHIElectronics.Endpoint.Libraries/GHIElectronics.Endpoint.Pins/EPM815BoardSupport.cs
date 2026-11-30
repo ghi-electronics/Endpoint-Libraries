@@ -56,6 +56,11 @@ namespace GHIElectronics.Endpoint.Pins {
         public void SerialPortUnInitialize(string portName) =>
             EPM815.SerialPort.UnInitialize(portName);
 
+        public void SaiInitialize(string port) => EPM815.Sai.Initialize(port);
+        public void SaiUnInitialize(string port) => EPM815.Sai.UnInitialize(port);
+        public string SaiGetPlaybackDeviceName(string port) => EPM815.Sai.GetPlaybackDeviceName(port);
+        public string SaiGetRecordingDeviceName(string port) => EPM815.Sai.GetRecordingDeviceName(port);
+
         public AnalogInput[] AdcInputs => EPM815.Adc.Inputs;
         public AnalogInput? AdcFind(int pin) => EPM815.Adc.Find(pin);
 

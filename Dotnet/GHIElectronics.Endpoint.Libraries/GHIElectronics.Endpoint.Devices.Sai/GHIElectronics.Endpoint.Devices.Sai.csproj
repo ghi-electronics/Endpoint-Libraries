@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="..\Endpoint.Libraries.props" />
+
+  <PropertyGroup>
+    <PackageId>GHIElectronics.Endpoint.Devices.Sai</PackageId>
+    <Description>Live audio on Endpoint's SAI (I2S/TDM): SaiPlayback and SaiRecording stream 16-bit samples with low latency, a playback position for syncing pictures to the sound, and recording that keeps the SAI's clocks running. SaiController.Initialize (GHIElectronics.Endpoint.Core) sets an SAI up; WAV files play with .NET IoT's SoundDevice.</Description>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GHIElectronics.Endpoint.Core\GHIElectronics.Endpoint.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -64,6 +64,11 @@ namespace GHIElectronics.Endpoint.Core {
             NotSupported("serial port");
         public virtual void SerialPortUnInitialize(string portName) => NotSupported("serial port");
 
+        public virtual void SaiInitialize(string port) => NotSupported("SAI");
+        public virtual void SaiUnInitialize(string port) => NotSupported("SAI");
+        public virtual string SaiGetPlaybackDeviceName(string port) => NotSupported<string>("SAI");
+        public virtual string SaiGetRecordingDeviceName(string port) => NotSupported<string>("SAI");
+
         // ---------- Peripheral info tables — safe empty defaults ----------
 
         public virtual AnalogInput[] AdcInputs => Array.Empty<AnalogInput>();

@@ -44,6 +44,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GHIElectronics.Endpoint.Dra
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GHIElectronics.Endpoint.Pins", "GHIElectronics.Endpoint.Pins\GHIElectronics.Endpoint.Pins.csproj", "{2CD81B39-FA77-4FCB-A399-C9A65AE218AB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GHIElectronics.Endpoint.Devices.Sai", "GHIElectronics.Endpoint.Devices.Sai\GHIElectronics.Endpoint.Devices.Sai.csproj", "{60165BCF-91A8-4EA0-94A8-993D3062BAEE}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -270,6 +272,18 @@ Global
 		{2CD81B39-FA77-4FCB-A399-C9A65AE218AB}.Release|x64.Build.0 = Release|Any CPU
 		{2CD81B39-FA77-4FCB-A399-C9A65AE218AB}.Release|x86.ActiveCfg = Release|Any CPU
 		{2CD81B39-FA77-4FCB-A399-C9A65AE218AB}.Release|x86.Build.0 = Release|Any CPU
+		{60165BCF-91A8-4EA0-94A8-993D3062BAEE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{60165BCF-91A8-4EA0-94A8-993D3062BAEE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{60165BCF-91A8-4EA0-94A8-993D3062BAEE}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{60165BCF-91A8-4EA0-94A8-993D3062BAEE}.Debug|x64.Build.0 = Debug|Any CPU
+		{60165BCF-91A8-4EA0-94A8-993D3062BAEE}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{60165BCF-91A8-4EA0-94A8-993D3062BAEE}.Debug|x86.Build.0 = Debug|Any CPU
+		{60165BCF-91A8-4EA0-94A8-993D3062BAEE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{60165BCF-91A8-4EA0-94A8-993D3062BAEE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{60165BCF-91A8-4EA0-94A8-993D3062BAEE}.Release|x64.ActiveCfg = Release|Any CPU
+		{60165BCF-91A8-4EA0-94A8-993D3062BAEE}.Release|x64.Build.0 = Release|Any CPU
+		{60165BCF-91A8-4EA0-94A8-993D3062BAEE}.Release|x86.ActiveCfg = Release|Any CPU
+		{60165BCF-91A8-4EA0-94A8-993D3062BAEE}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
