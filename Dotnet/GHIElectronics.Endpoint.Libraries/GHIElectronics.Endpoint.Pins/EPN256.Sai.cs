@@ -1,23 +1,138 @@
+using GHIElectronics.Endpoint.Core.Internal;
+
 namespace GHIElectronics.Endpoint.Pins {
     public static partial class EPN256 {
         /// <summary>
-        /// SAI (I2S/TDM audio): the same API as <see cref="EPM815.Sai"/>.
-        /// Not supported on EPN256 yet: every call throws <see cref="PlatformNotSupportedException"/>.
+        /// The I2S blocks bundled with EPN256 (MA35D1).
+        /// <see cref="Initialize"/> connects an I2S block's pins and starts its
+        /// sound card; then play and record with .NET IoT's <c>SoundDevice</c>
+        /// (WAV files) or <c>SaiPlayback</c> / <c>SaiRecording</c> from
+        /// <c>GHIElectronics.Endpoint.Devices.Sai</c> (live audio).
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Frame format set by the firmware: standard I2S, 16-bit samples,
+        /// stereo, MCLK = 256 x the sample rate. The MA35D1 is the clock
+        /// master. One DAI link: full duplex through the on-SoM NAU8822
+        /// codec (mono microphone + stereo headphone), so playback and
+        /// recording use the same rate.
+        /// </para>
+        /// <para>
+        /// The NAU8822 sits on I2C2 at 0x1A and is driven by the in-kernel
+        /// codec driver (not from .NET). <see cref="Initialize"/> brings
+        /// I2C2 up on the user's behalf; <see cref="UnInitialize"/> does NOT
+        /// tear it back down so other I2C2 devices the user talks to over
+        /// <c>I2cController</c> keep working.
+        /// </para>
+        /// </remarks>
+        /// <example>
+        /// <code>
+        /// SaiController.Initialize(EPN256.Sai.I2s0);
+        /// using var playback = new SaiPlayback(EPN256.Sai.I2s0, sampleRate: 48000, channels: 2);
+        /// playback.Start();
+        /// playback.Write(samples);
+        /// </code>
+        /// </example>
         public static class Sai {
-            private const string Reason = "SAI (I2S) is not supported on EPN256 (MA35D1) yet.";
+            /// <summary>
+            /// I2S0: PN15 (MCLK), PK13 (BCLK), PK12 (LRCK/WS), PK15 (DO, playback),
+            /// PK14 (DI, recording). Codec on I2C2 at 0x1A.
+            /// </summary>
+            public const string I2s0 = "I2S0";
 
-            /// <summary>Not supported on EPN256 yet</summary>
-            public static void Initialize(string port) => throw new PlatformNotSupportedException(Reason);
+            // One I2S block: its name (the simple-audio-card name, so the ALSA
+            // card appears as /proc/asound/<Name>), MMIO base, and the five
+            // pins used to connect the block to the on-SoM NAU8822 codec. All
+            // five I2S0 pins are MFP function 5 on the MA35D1.
+            private record Block(string Name, ulong Address, int Mclk, int Bclk, int Lrck, int Dout, int Din);
 
-            /// <summary>Nothing to give back: <see cref="Initialize"/> never succeeds on EPN256</summary>
-            public static void UnInitialize(string port) { }
+            private static readonly Block[] Blocks = {
+                new("I2S0", 0x40480000, Gpio.Pin.PN15, Gpio.Pin.PK13, Gpio.Pin.PK12, Gpio.Pin.PK15, Gpio.Pin.PK14),
+            };
 
-            /// <summary>Not supported on EPN256 yet</summary>
-            public static string GetPlaybackDeviceName(string port) => throw new PlatformNotSupportedException(Reason);
+            private const int Mfp = 0x5;
 
-            /// <summary>Not supported on EPN256 yet</summary>
-            public static string GetRecordingDeviceName(string port) => throw new PlatformNotSupportedException(Reason);
+            // The sound card's drivers. Order matters: codec first (so its
+            // DAI is registered before simple-card looks it up), with a
+            // forced rebind in between to beat the initial-probe race on
+            // the I2C bus, then the I2S CPU driver, then simple-audio-card.
+            private const string CodecModule = "snd-soc-nau8822";
+            private static readonly string[] CardModules = { "ma35d1-i2s", "snd-soc-simple-card" };
+
+            /// <summary>Connects the I2S block's pins and starts its sound card.</summary>
+            /// <param name="port">I2s0</param>
+            public static void Initialize(string port) {
+                var b = Get(port);
+
+                // The NAU8822 lives on I2C2. Bring the bus up (idempotent: a
+                // no-op if the user already called I2cController.Initialize(2)).
+                I2c.Initialize(I2c.I2c2);
+
+                var connected = PeripheralPins.Connect(b.Name,
+                    new PinFunction(b.Mclk, Mfp),
+                    new PinFunction(b.Bclk, Mfp),
+                    new PinFunction(b.Lrck, Mfp),
+                    new PinFunction(b.Dout, Mfp),
+                    new PinFunction(b.Din,  Mfp));
+                try {
+                    // Load the codec driver and force a clean probe: when the
+                    // module first registers, the kernel auto-probes the codec
+                    // on I2C2 and that can fail with -EIO if the bus is not
+                    // settled yet. Unbind + bind retries cleanly. Only after
+                    // the codec DAI is actually registered do we load the CPU
+                    // DAI driver and simple-audio-card, which reads both DAIs
+                    // at its probe time and gives up if either is missing.
+                    KernelModules.Load(CodecModule);
+                    RebindCodec();
+                    foreach (var module in CardModules) {
+                        KernelModules.Load(module);
+                    }
+                    KernelModules.WaitFor($"/proc/asound/{b.Name}");
+                }
+                catch {
+                    if (connected) {
+                        PeripheralPins.Disconnect(b.Name);
+                    }
+                    throw;
+                }
+            }
+
+            private static void RebindCodec() {
+                const string device = "2-001a";
+                const string driverPath = "/sys/bus/i2c/drivers/nau8822";
+                if (!Directory.Exists(driverPath)) {
+                    return;     // module not loaded; nothing to rebind
+                }
+                try {
+                    File.WriteAllText($"{driverPath}/unbind", device);
+                }
+                catch (IOException) {
+                    // Not currently bound (first-boot codec probe may or may
+                    // not have landed): bind alone is enough.
+                }
+                Thread.Sleep(20);
+                try {
+                    File.WriteAllText($"{driverPath}/bind", device);
+                }
+                catch (IOException) {
+                    // Already bound by the time we got here; WaitFor will
+                    // confirm the card appeared.
+                }
+            }
+
+            /// <summary>Gives the I2S block's pins back, as they were before <see cref="Initialize"/>.
+            /// I2C2 is left initialized; call <c>I2cController.UnInitialize</c> on it separately.</summary>
+            public static void UnInitialize(string port) => PeripheralPins.Disconnect(Get(port).Name);
+
+            /// <summary>The ALSA device that plays on the I2S block.</summary>
+            public static string GetPlaybackDeviceName(string port) => $"plughw:{Get(port).Name},0";
+
+            /// <summary>The ALSA device that records from the I2S block (same card and device as playback: the NAU8822 is full-duplex).</summary>
+            public static string GetRecordingDeviceName(string port) => $"plughw:{Get(port).Name},0";
+
+            private static Block Get(string port) =>
+                Array.Find(Blocks, b => b.Name == port)
+                ?? throw new ArgumentException($"There is no I2S \"{port}\": use EPN256.Sai.I2s0", nameof(port));
         }
     }
 }

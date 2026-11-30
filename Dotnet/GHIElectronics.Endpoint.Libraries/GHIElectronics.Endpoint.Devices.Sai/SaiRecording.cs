@@ -7,7 +7,7 @@ namespace GHIElectronics.Endpoint.Devices.Sai {
     /// </summary>
     /// <remarks>
     /// <para>
-    /// On an SAI whose recording runs on the playback clocks (EPM815's SAI2),
+    /// On an SAI whose recording runs on the playback clocks (EPM815's I2S2),
     /// <see cref="Start"/> keeps the clocks running: if this program has no
     /// <see cref="SaiPlayback"/> on the SAI, one is started that sends silence,
     /// and it gives way when the program opens its own. Playback and
@@ -21,8 +21,8 @@ namespace GHIElectronics.Endpoint.Devices.Sai {
     /// </remarks>
     /// <example>
     /// <code>
-    /// SaiController.Initialize(EPM815.Sai.Sai2);
-    /// using var recording = new SaiRecording(EPM815.Sai.Sai2, sampleRate: 48000, channels: 2);
+    /// SaiController.Initialize(EPM815.Sai.I2s2);
+    /// using var recording = new SaiRecording(EPM815.Sai.I2s2, sampleRate: 48000, channels: 2);
     /// recording.Start();
     /// var buffer = new short[480 * 2];          // 10 ms
     /// while (true) {
@@ -36,7 +36,7 @@ namespace GHIElectronics.Endpoint.Devices.Sai {
         private bool running;
         private bool disposed;
 
-        /// <summary>The SAI, for example <c>EPM815.Sai.Sai2</c></summary>
+        /// <summary>The SAI, for example <c>EPM815.Sai.I2s2</c></summary>
         public string Port { get; }
 
         /// <summary>Frames per second</summary>
@@ -58,7 +58,7 @@ namespace GHIElectronics.Endpoint.Devices.Sai {
         /// Opens the SAI for recording. <see cref="SaiController.Initialize"/>
         /// must have been called for it.
         /// </summary>
-        /// <param name="port">The SAI, for example <c>EPM815.Sai.Sai2</c></param>
+        /// <param name="port">The SAI, for example <c>EPM815.Sai.I2s2</c></param>
         /// <param name="sampleRate">Frames per second. The SAI's own rates (48 kHz, 16 kHz, ...) come as they are; others are converted</param>
         /// <param name="channels">1 or 2</param>
         /// <param name="latency">The SAI's buffer (default 100 ms): Read must keep up with it</param>

@@ -29,8 +29,8 @@ namespace GHIElectronics.Endpoint.Devices.Sai {
     /// </remarks>
     /// <example>
     /// <code>
-    /// SaiController.Initialize(EPM815.Sai.Sai2);
-    /// using var playback = new SaiPlayback(EPM815.Sai.Sai2, sampleRate: 48000, channels: 2);
+    /// SaiController.Initialize(EPM815.Sai.I2s2);
+    /// using var playback = new SaiPlayback(EPM815.Sai.I2s2, sampleRate: 48000, channels: 2);
     /// playback.Start();
     /// long heardAt = playback.Write(samples);   // queued; heard when Position reaches heardAt
     /// playback.WaitUntilPlayed(TimeSpan.FromSeconds(5));
@@ -54,7 +54,7 @@ namespace GHIElectronics.Endpoint.Devices.Sai {
         private volatile Exception? failure;
         private bool disposed;
 
-        /// <summary>The SAI, for example <c>EPM815.Sai.Sai2</c></summary>
+        /// <summary>The SAI, for example <c>EPM815.Sai.I2s2</c></summary>
         public string Port { get; }
 
         /// <summary>Frames per second</summary>
@@ -79,7 +79,7 @@ namespace GHIElectronics.Endpoint.Devices.Sai {
         /// Opens the SAI for playback. <see cref="SaiController.Initialize"/>
         /// must have been called for it.
         /// </summary>
-        /// <param name="port">The SAI, for example <c>EPM815.Sai.Sai2</c></param>
+        /// <param name="port">The SAI, for example <c>EPM815.Sai.I2s2</c></param>
         /// <param name="sampleRate">Frames per second. The SAI's own rates (48 kHz, 16 kHz, ...) are sent as they are; others are converted</param>
         /// <param name="channels">1 or 2</param>
         /// <param name="queueLength">Audio the queue can hold (default 10 s)</param>

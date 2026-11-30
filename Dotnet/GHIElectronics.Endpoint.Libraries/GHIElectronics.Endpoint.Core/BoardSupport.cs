@@ -85,9 +85,9 @@ namespace GHIElectronics.Endpoint.Core {
         /// <exception cref="PlatformNotSupportedException">Thrown on boards without an SAI.</exception>
         void SaiInitialize(string port);
         void SaiUnInitialize(string port);
-        /// <summary>ALSA device name that plays on the SAI ("plughw:SAI2,0" on EPM815).</summary>
+        /// <summary>ALSA device name that plays on the SAI ("plughw:I2S2,0" on EPM815).</summary>
         string SaiGetPlaybackDeviceName(string port);
-        /// <summary>ALSA device name that records from the SAI ("plughw:SAI2,1" on EPM815).</summary>
+        /// <summary>ALSA device name that records from the SAI ("plughw:I2S2,1" on EPM815).</summary>
         string SaiGetRecordingDeviceName(string port);
 
         // ---------- Peripheral info tables (consumed by Devices.* packages) ----------

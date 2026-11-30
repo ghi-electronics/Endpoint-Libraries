@@ -20,19 +20,20 @@ namespace GHIElectronics.Endpoint.Pins {
         /// </remarks>
         /// <example>
         /// <code>
-        /// SaiController.Initialize(EPM815.Sai.Sai2);
-        /// using var playback = new SaiPlayback(EPM815.Sai.Sai2, sampleRate: 48000, channels: 2);
+        /// SaiController.Initialize(EPM815.Sai.I2s2);
+        /// using var playback = new SaiPlayback(EPM815.Sai.I2s2, sampleRate: 48000, channels: 2);
         /// playback.Start();
         /// playback.Write(samples);
         /// </code>
         /// </example>
         public static class Sai {
             /// <summary>
-            /// SAI2: PE0 (MCLK), PD13 (SCK, bit clock), PD12 (FS, frame clock),
-            /// PD11 (SD A, data out: playback), PF11 (SD B, data in: recording).
-            /// Shares PD12/PD13 with I2C1 and PE0 with UART8.
+            /// I2S2 (ST's SAI2 block): PE0 (MCLK), PD13 (SCK, bit clock),
+            /// PD12 (FS, frame clock), PD11 (SD A, data out: playback),
+            /// PF11 (SD B, data in: recording). Shares PD12/PD13 with I2C1
+            /// and PE0 with UART8.
             /// </summary>
-            public const string Sai2 = "SAI2";
+            public const string I2s2 = "I2S2";
 
             // An SAI block: sub-block A plays and makes the clocks, sub-block B
             // records on A's clocks. The sound card has the block's name (the
@@ -40,7 +41,7 @@ namespace GHIElectronics.Endpoint.Pins {
             private record Block(string Name, ulong Address, int Mclk, int Sck, int Fs, int SdA, int SdB);
 
             private static readonly Block[] Blocks = {
-                new("SAI2", 0x4400B000, Gpio.Pin.PE0, Gpio.Pin.PD13, Gpio.Pin.PD12, Gpio.Pin.PD11, Gpio.Pin.PF11),
+                new("I2S2", 0x4400B000, Gpio.Pin.PE0, Gpio.Pin.PD13, Gpio.Pin.PD12, Gpio.Pin.PD11, Gpio.Pin.PF11),
             };
 
             private const int Alternate = 10;
@@ -52,7 +53,7 @@ namespace GHIElectronics.Endpoint.Pins {
             };
 
             /// <summary>Connects the SAI's pins and starts its sound card</summary>
-            /// <param name="port">Sai2</param>
+            /// <param name="port">I2s2</param>
             public static void Initialize(string port) {
                 var b = Get(port);
                 if (!Directory.Exists($"/proc/device-tree/soc/sai@{b.Address:x}")) {
@@ -95,7 +96,7 @@ namespace GHIElectronics.Endpoint.Pins {
 
             private static Block Get(string port) =>
                 Array.Find(Blocks, b => b.Name == port)
-                ?? throw new ArgumentException($"There is no SAI \"{port}\": use EPM815.Sai.Sai2", nameof(port));
+                ?? throw new ArgumentException($"There is no SAI \"{port}\": use EPM815.Sai.I2s2", nameof(port));
         }
     }
 }

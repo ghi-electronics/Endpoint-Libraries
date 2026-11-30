@@ -18,10 +18,10 @@ namespace GHIElectronics.Endpoint.Core {
     /// </remarks>
     /// <example>
     /// <code>
-    /// SaiController.Initialize(EPM815.Sai.Sai2);
+    /// SaiController.Initialize(EPM815.Sai.I2s2);
     /// using var sound = SoundDevice.Create(new SoundConnectionSettings {
-    ///     PlaybackDeviceName = SaiController.GetPlaybackDeviceName(EPM815.Sai.Sai2),
-    ///     RecordingDeviceName = SaiController.GetRecordingDeviceName(EPM815.Sai.Sai2),
+    ///     PlaybackDeviceName = SaiController.GetPlaybackDeviceName(EPM815.Sai.I2s2),
+    ///     RecordingDeviceName = SaiController.GetRecordingDeviceName(EPM815.Sai.I2s2),
     /// });
     /// sound.Play("/data/hello.wav");
     /// </code>
@@ -32,7 +32,7 @@ namespace GHIElectronics.Endpoint.Core {
         /// own pins are claimed: a pin already used by another peripheral
         /// (for example an I2C bus on the same pins) makes this throw.
         /// </summary>
-        /// <param name="port">An SAI constant (for example <c>EPM815.Sai.Sai2</c>).</param>
+        /// <param name="port">An SAI constant (for example <c>EPM815.Sai.I2s2</c>).</param>
         public static void Initialize(string port) =>
             BoardSupport.Current.SaiInitialize(port);
 
@@ -57,7 +57,7 @@ namespace GHIElectronics.Endpoint.Core {
         /// </summary>
         /// <remarks>
         /// On an SAI whose recording runs on the playback clocks (as EPM815's
-        /// SAI2), recording only gets data while something plays: use
+        /// I2S2), recording only gets data while something plays: use
         /// <c>SaiRecording</c>, which keeps the clocks running by itself, or
         /// play at the same time.
         /// </remarks>
