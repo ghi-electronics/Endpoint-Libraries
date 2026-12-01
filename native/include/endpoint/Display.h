@@ -15,8 +15,13 @@
 
 #pragma once
 
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <memory>
 #include <optional>
@@ -142,6 +147,9 @@ public:
 class ParallelDisplayController : public DisplayController {
 public:
     ParallelDisplayController() = default;
+    ~ParallelDisplayController() override { Unmap(); }
+    ParallelDisplayController(const ParallelDisplayController&) = delete;
+    ParallelDisplayController& operator=(const ParallelDisplayController&) = delete;
 
     int Width() const override;
     int Height() const override;
@@ -159,7 +167,23 @@ public:
                int x, int y, int width, int height) override;
 
 private:
-    std::fstream framebuffer;
+    // /dev/fb0 mapped into memory. Pixels are written through the mapping,
+    // not with write(): on EPN256 the kernel keeps /dev/fb0 as a shadow copy
+    // and only copies changes made through a mapping to the screen.
+    void Unmap() {
+        if (this->memory != nullptr) {
+            munmap(this->memory, this->memorySize);
+            this->memory = nullptr;
+        }
+        if (this->fd >= 0) {
+            ::close(this->fd);
+            this->fd = -1;
+        }
+    }
+
+    int fd = -1;
+    uint8_t* memory = nullptr;
+    size_t memorySize = 0;
     int stride = 0;
     int targetBpp = 16;
     int width = 0;
@@ -326,7 +350,6 @@ inline void ParallelDisplayController::Enable() {
     // MA35D1 DCUltra pins fb0 at 32 bpp BGRX8888 regardless of what
     // display.json's BitsPerPixel says, and DMA alignment can make the stride
     // wider than width * bpp / 8.
-    this->framebuffer.open("/dev/fb0", std::ios::in | std::ios::out | std::ios::binary);
     std::ifstream bf("/sys/class/graphics/fb0/bits_per_pixel");
     if (bf) {
         int b = 0;
@@ -340,16 +363,28 @@ inline void ParallelDisplayController::Enable() {
         sf >> s2;
         if (s2 > 0) this->stride = s2;
     }
+    Unmap();
+    this->fd = ::open("/dev/fb0", O_RDWR | O_CLOEXEC);
+    if (this->fd < 0) {
+        throw Core::IOException("Cannot open /dev/fb0");
+    }
+    this->memorySize = static_cast<size_t>(this->stride) * static_cast<size_t>(this->height);
+    void* mapped = mmap(nullptr, this->memorySize, PROT_READ | PROT_WRITE, MAP_SHARED, this->fd, 0);
+    if (mapped == MAP_FAILED) {
+        Unmap();
+        throw Core::IOException("Cannot map /dev/fb0");
+    }
+    this->memory = static_cast<uint8_t*>(mapped);
 }
 
 inline void ParallelDisplayController::Disable() {
-    if (this->framebuffer.is_open()) this->framebuffer.close();
+    Unmap();
     Core::detail::Check(endpoint_display_disable());
 }
 
 inline void ParallelDisplayController::Flush(const uint8_t* pixels, size_t length, PixelFormat format,
                                              int x, int y, int width, int height) {
-    if (!this->framebuffer.is_open()) {
+    if (this->memory == nullptr) {
         throw Core::InvalidOperationException("Flush called before Enable");
     }
     if (x < 0 || y < 0 || width <= 0 || height <= 0
@@ -423,11 +458,9 @@ inline void ParallelDisplayController::Flush(const uint8_t* pixels, size_t lengt
         } else {
             throw Core::NotSupportedException("Unsupported pixel-format / target-bpp combo");
         }
-        this->framebuffer.seekp(static_cast<std::streamoff>((y + r) * this->stride
-                                                            + x * targetBytesPerPixel));
-        this->framebuffer.write(reinterpret_cast<const char*>(dst), width * targetBytesPerPixel);
+        std::memcpy(this->memory + static_cast<size_t>(y + r) * this->stride + x * targetBytesPerPixel, dst,
+                    width * targetBytesPerPixel);
     }
-    this->framebuffer.flush();
 }
 
 }  // namespace GHIElectronics::Endpoint::Devices::Display

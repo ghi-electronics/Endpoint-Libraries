@@ -17,6 +17,7 @@ provide ParallelDisplayController; GetDefault() returns one when
 import abc
 import ctypes
 import json
+import mmap
 import os
 import struct
 import tempfile
@@ -249,7 +250,6 @@ class ParallelDisplayController(DisplayController):
         self._width = p.Width
         self._height = p.Height
         self._target_bpp = p.BitsPerPixel or 16
-        self._fb = open("/dev/fb0", "r+b", buffering=0)
         # MA35D1 DCUltra pins fb0 at 32 bpp BGRX8888 regardless of what
         # display.json's BitsPerPixel says; trust the kernel.
         try:
@@ -267,11 +267,24 @@ class ParallelDisplayController(DisplayController):
                     self._stride = parsed
         except (OSError, ValueError):
             pass
+        # /dev/fb0 mapped into memory. Pixels are written through the mapping,
+        # not with write(): on EPN256 the kernel keeps /dev/fb0 as a shadow
+        # copy and only copies changes made through a mapping to the screen.
+        self._unmap()
+        fd = os.open("/dev/fb0", os.O_RDWR)
+        try:
+            self._fb = mmap.mmap(fd, self._stride * self._height, mmap.MAP_SHARED,
+                                 mmap.PROT_READ | mmap.PROT_WRITE)
+        finally:
+            os.close(fd)   # the mapping keeps the framebuffer open
 
-    def Disable(self):
+    def _unmap(self):
         if self._fb is not None:
             self._fb.close()
             self._fb = None
+
+    def Disable(self):
+        self._unmap()
         native.display_disable()
 
     def _Flush(self, pixels, format_, x, y, width, height):
@@ -299,8 +312,8 @@ class ParallelDisplayController(DisplayController):
         for r in range(height):
             src = pixels[r * source_stride : r * source_stride + source_stride]
             _convert_row(src, row, format_, self._target_bpp, width)
-            self._fb.seek((y + r) * self._stride + x * target_bytes_per_pixel)
-            self._fb.write(row)
+            at = (y + r) * self._stride + x * target_bytes_per_pixel
+            self._fb[at:at + row_bytes] = row
 
     def Dispose(self):
         try:

@@ -288,8 +288,13 @@ namespace GHIElectronics.Endpoint.Devices.Display {
     /// source pixel formats to the panel's bit depth, and blits with
     /// <see cref="Flush(System.ReadOnlySpan{byte},System.Drawing.Imaging.PixelFormat,int,int,int,int)"/>.
     /// </summary>
-    public sealed class ParallelDisplayController : DisplayController {
-        private FileStream? framebuffer;
+    public sealed unsafe partial class ParallelDisplayController : DisplayController {
+        // /dev/fb0 mapped into memory. Pixels are written through the mapping,
+        // not with write(): on EPN256 the kernel keeps /dev/fb0 as a shadow
+        // copy and only copies changes made through a mapping to the screen.
+        private Microsoft.Win32.SafeHandles.SafeFileHandle? framebuffer;
+        private byte* memory;
+        private nuint memorySize;
         private int stride;
         private int targetBpp = 16;
         private int width;
@@ -322,8 +327,6 @@ namespace GHIElectronics.Endpoint.Devices.Display {
             this.width = p.Width;
             this.height = p.Height;
             this.targetBpp = p.BitsPerPixel == 0 ? 16 : p.BitsPerPixel;
-            this.framebuffer = new FileStream("/dev/fb0", FileMode.Open,
-                                              FileAccess.Write, FileShare.ReadWrite);
             // MA35D1 DCUltra pins fb0 at 32 bpp BGRX8888 regardless of what
             // display.json's BitsPerPixel says; trust the kernel.
             try {
@@ -335,12 +338,36 @@ namespace GHIElectronics.Endpoint.Devices.Display {
                 var s = File.ReadAllText("/sys/class/graphics/fb0/stride").Trim();
                 if (int.TryParse(s, out int parsed) && parsed > 0) this.stride = parsed;
             } catch { /* keep the fallback */ }
+            this.Unmap();
+            this.framebuffer = File.OpenHandle("/dev/fb0", FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            this.memorySize = (nuint)((long)this.stride * this.height);
+            const int ProtReadWrite = 3, MapShared = 1;
+            var mapped = Mmap(0, this.memorySize, ProtReadWrite, MapShared, (int)this.framebuffer.DangerousGetHandle(), 0);
+            if (mapped == -1) {
+                this.Unmap();
+                throw new IOException("Cannot map /dev/fb0");
+            }
+            this.memory = (byte*)mapped;
         }
+
+        private void Unmap() {
+            if (this.memory != null) {
+                _ = Munmap((nint)this.memory, this.memorySize);
+                this.memory = null;
+            }
+            this.framebuffer?.Dispose();
+            this.framebuffer = null;
+        }
+
+        [System.Runtime.InteropServices.LibraryImport("libc", EntryPoint = "mmap")]
+        private static partial nint Mmap(nint address, nuint length, int protection, int flags, int fd, nint offset);
+
+        [System.Runtime.InteropServices.LibraryImport("libc", EntryPoint = "munmap")]
+        private static partial int Munmap(nint address, nuint length);
 
         /// <summary>Closes <c>/dev/fb0</c> and turns the parallel-RGB controller off.</summary>
         public override void Disable() {
-            this.framebuffer?.Dispose();
-            this.framebuffer = null;
+            this.Unmap();
             Libendpoint.Check(Libendpoint.DisplayDisable());
         }
 
@@ -360,7 +387,7 @@ namespace GHIElectronics.Endpoint.Devices.Display {
         /// <exception cref="NotSupportedException">The requested source-to-target format conversion is not implemented.</exception>
         public override void Flush(ReadOnlySpan<byte> pixels, PixelFormat format,
                                     int x, int y, int width, int height) {
-            if (this.framebuffer == null) {
+            if (this.memory == null) {
                 throw new InvalidOperationException("Flush called before Enable");
             }
             if (x < 0 || y < 0 || width <= 0 || height <= 0
@@ -378,26 +405,12 @@ namespace GHIElectronics.Endpoint.Devices.Display {
                 throw new ArgumentException("Pixel buffer is smaller than the region");
             }
 
-            Span<byte> row = stackalloc byte[0];
-            byte[]? rowRented = null;
+            // Converted straight into the mapped screen memory, one row at a time
             int rowBytes = width * targetBytesPerPixel;
-            if (rowBytes <= 8192) {
-                row = stackalloc byte[rowBytes];
-            } else {
-                rowRented = System.Buffers.ArrayPool<byte>.Shared.Rent(rowBytes);
-                row = rowRented.AsSpan(0, rowBytes);
-            }
-            try {
-                for (int r = 0; r < height; r++) {
-                    var src = pixels.Slice(r * sourceStride, sourceStride);
-                    ConvertRow(src, row, format, this.targetBpp, width);
-                    this.framebuffer.Seek((y + r) * this.stride + x * targetBytesPerPixel,
-                                          SeekOrigin.Begin);
-                    this.framebuffer.Write(row);
-                }
-                this.framebuffer.Flush();
-            } finally {
-                if (rowRented != null) System.Buffers.ArrayPool<byte>.Shared.Return(rowRented);
+            for (int r = 0; r < height; r++) {
+                var src = pixels.Slice(r * sourceStride, sourceStride);
+                var dst = new Span<byte>(this.memory + (long)(y + r) * this.stride + (long)x * targetBytesPerPixel, rowBytes);
+                ConvertRow(src, dst, format, this.targetBpp, width);
             }
         }
 
