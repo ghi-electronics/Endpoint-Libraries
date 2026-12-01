@@ -94,6 +94,10 @@ struct IBoardSupport {
     virtual std::string SaiGetPlaybackDeviceName(const std::string& port) = 0;
     // ALSA device that records from the SAI ("plughw:I2S2,1" on EPM815)
     virtual std::string SaiGetRecordingDeviceName(const std::string& port) = 0;
+    // Output volume of the SAI's codec, 0 to 100 %; microphone gain in dB
+    virtual void SaiSetVolume(const std::string& port, int percent) = 0;
+    virtual int SaiGetVolume(const std::string& port) = 0;
+    virtual void SaiSetMicrophoneGainDb(const std::string& port, double decibels) = 0;
 };
 
 // Default board support: every method throws with a helpful message. Lives
@@ -132,6 +136,9 @@ struct UnknownBoardSupport : IBoardSupport {
     void SaiUnInitialize(const std::string&) override                  { Nope("SAI"); }
     std::string SaiGetPlaybackDeviceName(const std::string&) override  { Nope("SAI"); }
     std::string SaiGetRecordingDeviceName(const std::string&) override { Nope("SAI"); }
+    void SaiSetVolume(const std::string&, int) override               { Nope("SAI"); }
+    int SaiGetVolume(const std::string&) override                     { Nope("SAI"); }
+    void SaiSetMicrophoneGainDb(const std::string&, double) override  { Nope("SAI"); }
 
 protected:
     [[noreturn]] void Nope(const char* what) const {

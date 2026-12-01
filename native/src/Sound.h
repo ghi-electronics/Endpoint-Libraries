@@ -65,6 +65,14 @@ private:
     std::atomic<bool> recording{false};
 };
 
+// One named control of a card's mixer ("Headphone" on card "I2S0"): in % of its
+// range (linear in the card's units, as amixer's "%"), or in dB on its own scale.
+// Set sets all channels. capture: the recording side (a control with one volume
+// for both sides is used either way). For the board's Sai class (SaiController).
+int GetControlPercent(const std::string& card, const std::string& control, bool capture);
+void SetControlPercent(const std::string& card, const std::string& control, bool capture, int percent);
+void SetControlDecibels(const std::string& card, const std::string& control, bool capture, double db);
+
 // MP3 to 16-bit samples (interleaved), for .NET's PlayMp3
 class Mp3Decoder {
 public:

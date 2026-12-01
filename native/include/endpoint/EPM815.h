@@ -205,6 +205,16 @@ struct EPM815 {
             detail::Check(endpoint_sai_get_recording_device_name(port.c_str(), name, sizeof name));
             return name;
         }
+        // Not on EPM815: the SAI's codec is not part of the board. Set volume and
+        // gain with the codec's own driver (for example ES8311Controller::Volume).
+        static void SetVolume(const std::string& port, int) { throw NoCodec(port); }
+        static int GetVolume(const std::string& port) { throw NoCodec(port); }
+        static void SetMicrophoneGainDb(const std::string& port, double) { throw NoCodec(port); }
+
+    private:
+        static NotSupportedException NoCodec(const std::string& port) {
+            return NotSupportedException(port + " has no codec of its own: set volume and gain with the codec's driver (for example ES8311Controller)");
+        }
     };
 
     // The analog inputs, for Devices::Adc::AdcController

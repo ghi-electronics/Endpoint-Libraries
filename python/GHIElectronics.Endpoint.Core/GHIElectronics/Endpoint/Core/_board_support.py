@@ -71,6 +71,9 @@ class UnknownBoardSupport:
     def SaiUnInitialize(self, port):           self._nope("SAI")
     def SaiGetPlaybackDeviceName(self, port):  self._nope("SAI")
     def SaiGetRecordingDeviceName(self, port): self._nope("SAI")
+    def SaiSetVolume(self, port, percent):     self._nope("SAI")
+    def SaiGetVolume(self, port):              self._nope("SAI")
+    def SaiSetMicrophoneGainDb(self, port, decibels): self._nope("SAI")
 
     def _nope(self, what):
         raise NotImplementedError(

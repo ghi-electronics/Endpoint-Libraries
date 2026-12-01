@@ -51,6 +51,17 @@ struct Alsa {
     int (*get_capture_switch)(void* elem, int channel, int* value);
     int (*set_playback_switch_all)(void* elem, int value);
     int (*set_capture_switch_all)(void* elem, int value);
+    int (*selem_id_malloc)(void** id);
+    void (*selem_id_free)(void* id);
+    void (*selem_id_set_name)(void* id, const char* name);
+    void (*selem_id_set_index)(void* id, unsigned index);
+    void* (*find_selem)(void* mixer, const void* id);
+    int (*get_playback_volume_range)(void* elem, long* min, long* max);
+    int (*get_capture_volume_range)(void* elem, long* min, long* max);
+    int (*get_playback_dB_range)(void* elem, long* min, long* max);
+    int (*get_capture_dB_range)(void* elem, long* min, long* max);
+    int (*set_playback_dB_all)(void* elem, long value, int dir);
+    int (*set_capture_dB_all)(void* elem, long value, int dir);
 };
 
 // ALSA's values
@@ -105,6 +116,17 @@ const Alsa& Library() {
         get(alsa.get_capture_switch, "snd_mixer_selem_get_capture_switch");
         get(alsa.set_playback_switch_all, "snd_mixer_selem_set_playback_switch_all");
         get(alsa.set_capture_switch_all, "snd_mixer_selem_set_capture_switch_all");
+        get(alsa.selem_id_malloc, "snd_mixer_selem_id_malloc");
+        get(alsa.selem_id_free, "snd_mixer_selem_id_free");
+        get(alsa.selem_id_set_name, "snd_mixer_selem_id_set_name");
+        get(alsa.selem_id_set_index, "snd_mixer_selem_id_set_index");
+        get(alsa.find_selem, "snd_mixer_find_selem");
+        get(alsa.get_playback_volume_range, "snd_mixer_selem_get_playback_volume_range");
+        get(alsa.get_capture_volume_range, "snd_mixer_selem_get_capture_volume_range");
+        get(alsa.get_playback_dB_range, "snd_mixer_selem_get_playback_dB_range");
+        get(alsa.get_capture_dB_range, "snd_mixer_selem_get_capture_dB_range");
+        get(alsa.set_playback_dB_all, "snd_mixer_selem_set_playback_dB_all");
+        get(alsa.set_capture_dB_all, "snd_mixer_selem_set_capture_dB_all");
     });
     if (!problem.empty()) {
         ThrowNotSupported(problem);
@@ -492,6 +514,100 @@ void Device::SetMute(bool capture, bool mute) {
     Check((capture ? alsa.set_capture_switch_all : alsa.set_playback_switch_all)(elem, mute ? 0 : 1), "Cannot set the mute switch");
 }
 
+// ---- One named mixer control of a card ("Headphone" on card "I2S0"), in the
+// card's own units. For the board's Sai class (SaiController.SetVolume...):
+// the board knows which of its codec's controls mean "volume".
+
+namespace {
+
+// The card's mixer and the control in it, for one call; closed when done
+class NamedControl {
+public:
+    NamedControl(const std::string& card, const std::string& control, bool capture) : alsa(Library()) {
+        Check(alsa.mixer_open(&mixer, 0), "Cannot open a mixer");
+        std::string name = "hw:" + card;
+        int result = alsa.mixer_attach(mixer, name.c_str());
+        if (result >= 0) result = alsa.mixer_selem_register(mixer, nullptr, nullptr);
+        if (result >= 0) result = alsa.mixer_load(mixer);
+        if (result < 0) {
+            alsa.mixer_close(mixer);
+            ThrowInvalidOperation("There is no sound card \"" + card + "\": initialize it first (SaiController.Initialize)");
+        }
+        void* id = nullptr;
+        if (alsa.selem_id_malloc(&id) < 0) {
+            alsa.mixer_close(mixer);
+            ThrowIO("Cannot allocate a mixer control id");
+        }
+        alsa.selem_id_set_name(id, control.c_str());
+        alsa.selem_id_set_index(id, 0);
+        elem = alsa.find_selem(mixer, id);
+        alsa.selem_id_free(id);
+        if (elem == nullptr) {
+            alsa.mixer_close(mixer);
+            ThrowNotSupported("The sound card \"" + card + "\" has no control \"" + control + "\"");
+        }
+        // A control with one volume for both directions reports it as playback
+        this->capture = capture ? alsa.has_capture_volume(elem) != 0 : alsa.has_playback_volume(elem) == 0;
+        if (!(this->capture ? alsa.has_capture_volume(elem) : alsa.has_playback_volume(elem))) {
+            alsa.mixer_close(mixer);
+            ThrowNotSupported("The control \"" + control + "\" of \"" + card + "\" has no volume");
+        }
+    }
+    ~NamedControl() { alsa.mixer_close(mixer); }
+
+    std::pair<long, long> Range() {
+        long min = 0, max = 0;
+        Check((capture ? alsa.get_capture_volume_range : alsa.get_playback_volume_range)(elem, &min, &max),
+              "Cannot read the control's range");
+        return {min, max};
+    }
+    NamedControl(const NamedControl&) = delete;
+    NamedControl& operator=(const NamedControl&) = delete;
+
+    // 0 to 100 % of the control's range (linear in its units, as amixer's "%")
+    int GetPercent() {
+        auto [min, max] = Range();
+        long value = 0;
+        Check((capture ? alsa.get_capture_volume : alsa.get_playback_volume)(elem, FrontLeft, &value),
+              "Cannot read the control");
+        return max > min ? static_cast<int>((value - min) * 100 + (max - min) / 2) / static_cast<int>(max - min) : 0;
+    }
+    void SetPercent(int percent) {
+        if (percent < 0 || percent > 100) {
+            ThrowArgumentOutOfRange("The percentage must be 0 to 100");
+        }
+        auto [min, max] = Range();
+        long value = min + ((max - min) * percent + 50) / 100;
+        Check((capture ? alsa.set_capture_volume_all : alsa.set_playback_volume_all)(elem, value), "Cannot set the control");
+    }
+    // In dB, on the control's own dB scale (from the kernel), limited to it
+    void SetDecibels(double db) {
+        long min = 0, max = 0;
+        Check((capture ? alsa.get_capture_dB_range : alsa.get_playback_dB_range)(elem, &min, &max),
+              "This control has no dB scale");
+        long value = std::clamp(static_cast<long>(db * 100), min, max);
+        Check((capture ? alsa.set_capture_dB_all : alsa.set_playback_dB_all)(elem, value, -1), "Cannot set the control");
+    }
+private:
+    const Alsa& alsa;
+    void* mixer = nullptr;
+    void* elem = nullptr;
+    bool capture = false;
+};
+
+}  // namespace
+
+int GetControlPercent(const std::string& card, const std::string& control, bool capture) {
+    return NamedControl(card, control, capture).GetPercent();
+}
+
+void SetControlPercent(const std::string& card, const std::string& control, bool capture, int percent) {
+    NamedControl(card, control, capture).SetPercent(percent);
+}
+
+void SetControlDecibels(const std::string& card, const std::string& control, bool capture, double db) {
+    NamedControl(card, control, capture).SetDecibels(db);
+}
 // ---- Mp3Decoder
 
 struct Mp3Decoder::State {

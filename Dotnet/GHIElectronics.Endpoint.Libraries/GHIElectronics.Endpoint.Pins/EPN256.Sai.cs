@@ -173,6 +173,41 @@ namespace GHIElectronics.Endpoint.Pins {
             /// <summary>The ALSA device that records from the I2S block (same card and device as playback: the NAU8822 is full-duplex).</summary>
             public static string GetRecordingDeviceName(string port) => $"plughw:{Get(port).Name},0";
 
+            // The on-SoM NAU8822's controls: the headphone and speaker outputs,
+            // set together from one volume, and the microphone's PGA.
+            private static readonly string[] OutputControls = { "Headphone", "Speaker" };
+            private const string MicrophoneControl = "PGA";
+
+            /// <summary>Sets the NAU8822's output volume (headphone and speaker), 0 to 100 %.</summary>
+            public static void SetVolume(string port, int percent) {
+                var card = Card(port);
+                if (percent < 0 || percent > 100) {
+                    throw new ArgumentOutOfRangeException(nameof(percent), percent, "0 to 100");
+                }
+                foreach (var control in OutputControls) {
+                    Libendpoint.Check(Libendpoint.MixerSetPercent(card, control, 0, percent));
+                }
+            }
+
+            /// <summary>The NAU8822's output volume, 0 to 100 %.</summary>
+            public static int GetVolume(string port) {
+                Libendpoint.Check(Libendpoint.MixerGetPercent(Card(port), OutputControls[0], 0, out var percent));
+                return percent;
+            }
+
+            /// <summary>Sets the NAU8822's microphone gain (PGA), -12 to +35.25 dB in 0.75 dB steps.</summary>
+            public static void SetMicrophoneGainDb(string port, double decibels) =>
+                Libendpoint.Check(Libendpoint.MixerSetDecibels(Card(port), MicrophoneControl, 1, decibels));
+
+            // The block's sound card, which Initialize starts
+            private static string Card(string port) {
+                var name = Get(port).Name;
+                if (!Directory.Exists($"/proc/asound/{name}")) {
+                    throw new InvalidOperationException($"{name} has no sound card: call SaiController.Initialize({name}) first");
+                }
+                return name;
+            }
+
             private static Block Get(string port) =>
                 Array.Find(Blocks, b => b.Name == port)
                 ?? throw new ArgumentException($"There is no I2S \"{port}\": use EPN256.Sai.I2s0", nameof(port));

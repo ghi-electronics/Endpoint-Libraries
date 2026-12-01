@@ -179,6 +179,9 @@ int endpoint_sound_get_volume(void* device, int capture, int64_t* volume);
 int endpoint_sound_set_volume(void* device, int capture, int64_t volume);
 int endpoint_sound_get_mute(void* device, int capture, int* mute);
 int endpoint_sound_set_mute(void* device, int capture, int mute);
+int endpoint_mixer_get_percent(const char* card, const char* control, int capture, int* percent);
+int endpoint_mixer_set_percent(const char* card, const char* control, int capture, int percent);
+int endpoint_mixer_set_decibels(const char* card, const char* control, int capture, double db);
 
 // SAI: EPM815's setup, SaiPlayback and SaiRecording (times in seconds)
 int endpoint_sai_initialize(const char* port);

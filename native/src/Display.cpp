@@ -1,6 +1,8 @@
 #include "Display.h"
 
 #include <csignal>
+#include <linux/fb.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -102,6 +104,29 @@ void HideFbconCursor() {
 // it cleanly without racing a new backlight-on request.
 constexpr const char* kBacklightPidFile = "/var/run/endpoint-backlight.pid";
 
+// Make the kernel put /dev/fb0's own mode on the screen. The kernel's fbdev
+// emulation programs the display controller (mode and pixel format) only when
+// /dev/fb0 is unblanked or reconfigured, and with no framebuffer console
+// nothing does that by itself. Until then the controller keeps what the
+// bootloader or the previous program left: on EPN256 that is 32-bit scanout
+// under a 16-bit /dev/fb0, which shows a half-size, doubled picture in wrong
+// colours. Unblanking applies the mode, so pixels written to /dev/fb0 (Flush,
+// LVGL, or a program's own mmap) always show as written, whatever ran before.
+// EINVAL: a framebuffer with no blanking has nothing to apply.
+void ApplyFramebufferMode() {
+    int fd = open(kFramebufferPath, O_RDWR | O_CLOEXEC);
+    if (fd < 0) {
+        ThrowSystemError("Cannot open /dev/fb0");
+    }
+    int result = ioctl(fd, FBIOBLANK, FB_BLANK_UNBLANK);
+    int error = errno;
+    close(fd);
+    if (result < 0 && error != EINVAL) {
+        errno = error;
+        ThrowSystemError("Cannot turn /dev/fb0 on");
+    }
+}
+
 void StopHeldBacklight() {
     std::ifstream f(kBacklightPidFile);
     int pid = 0;
@@ -190,6 +215,7 @@ void Enable() {
     // reports the true state.
     for (int waited = 0; waited < 10000; waited += 50) {
         if (FramebufferExists()) {
+            ApplyFramebufferMode();
             HideFbconCursor();
             return;
         }

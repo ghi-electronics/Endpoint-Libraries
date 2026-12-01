@@ -3,6 +3,7 @@ GHIElectronics.Endpoint.Core.EPM815. Initialize connects a bus's or port's
 pins (and sets its speed); then the Endpoint packages, pyserial or
 python-can use it."""
 
+from GHIElectronics.Endpoint.Core._errors import NotSupportedException
 from GHIElectronics.Endpoint.Core._native import native
 
 
@@ -432,6 +433,28 @@ class EPM815:
             buffer, size = native.writable(name)
             native.sai_get_recording_device_name(port.encode(), buffer, size)
             return bytes(name).split(b"\0", 1)[0].decode()
+
+        @staticmethod
+        def _no_codec(port):
+            return NotSupportedException(
+                f"{port} has no codec of its own: set volume and gain with the codec's driver (for example ES8311Controller)")
+
+        @staticmethod
+        def SetVolume(port, percent):
+            """Not on EPM815: the SAI's codec is not part of the board. Set the volume
+            with the codec's own driver (for example ES8311Controller.Volume)."""
+            raise EPM815.Sai._no_codec(port)
+
+        @staticmethod
+        def GetVolume(port):
+            """Not on EPM815: read the volume from the codec's own driver."""
+            raise EPM815.Sai._no_codec(port)
+
+        @staticmethod
+        def SetMicrophoneGainDb(port, decibels):
+            """Not on EPM815: set the microphone gain with the codec's own driver
+            (for example ES8311Controller.SetMicrophoneGainDb or ES7210Controller.SetGainDb)."""
+            raise EPM815.Sai._no_codec(port)
 
     class Adc:
         """The analog inputs, for GHIElectronics.Endpoint.Devices.Adc's AdcController"""

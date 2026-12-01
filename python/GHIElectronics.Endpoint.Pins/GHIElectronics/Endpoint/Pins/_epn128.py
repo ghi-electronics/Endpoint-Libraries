@@ -597,3 +597,18 @@ class EPN128:
         def GetRecordingDeviceName(cls, port):
             """Not supported on EPN128 yet"""
             raise NotSupportedException(cls._reason)
+
+        @classmethod
+        def SetVolume(cls, port, percent):
+            """Not supported on EPN128 yet"""
+            raise NotSupportedException(cls._reason)
+
+        @classmethod
+        def GetVolume(cls, port):
+            """Not supported on EPN128 yet"""
+            raise NotSupportedException(cls._reason)
+
+        @classmethod
+        def SetMicrophoneGainDb(cls, port, decibels):
+            """Not supported on EPN128 yet"""
+            raise NotSupportedException(cls._reason)

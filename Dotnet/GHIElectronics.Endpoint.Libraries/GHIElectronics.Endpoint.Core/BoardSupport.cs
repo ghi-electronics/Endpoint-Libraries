@@ -89,6 +89,11 @@ namespace GHIElectronics.Endpoint.Core {
         string SaiGetPlaybackDeviceName(string port);
         /// <summary>ALSA device name that records from the SAI ("plughw:I2S2,1" on EPM815).</summary>
         string SaiGetRecordingDeviceName(string port);
+        /// <summary>Output volume of the SAI's codec, 0 to 100 %.</summary>
+        void SaiSetVolume(string port, int percent);
+        int SaiGetVolume(string port);
+        /// <summary>Microphone gain of the SAI's codec, in dB.</summary>
+        void SaiSetMicrophoneGainDb(string port, double decibels);
 
         // ---------- Peripheral info tables (consumed by Devices.* packages) ----------
 

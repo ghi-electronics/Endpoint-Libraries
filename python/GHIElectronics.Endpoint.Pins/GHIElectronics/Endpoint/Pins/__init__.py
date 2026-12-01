@@ -62,6 +62,9 @@ class _EPM815BoardSupport:
     def SaiUnInitialize(self, port): EPM815.Sai.UnInitialize(port)
     def SaiGetPlaybackDeviceName(self, port): return EPM815.Sai.GetPlaybackDeviceName(port)
     def SaiGetRecordingDeviceName(self, port): return EPM815.Sai.GetRecordingDeviceName(port)
+    def SaiSetVolume(self, port, percent): EPM815.Sai.SetVolume(port, percent)
+    def SaiGetVolume(self, port): return EPM815.Sai.GetVolume(port)
+    def SaiSetMicrophoneGainDb(self, port, decibels): EPM815.Sai.SetMicrophoneGainDb(port, decibels)
 
 
 class _EPN256BoardSupport:
@@ -98,6 +101,9 @@ class _EPN256BoardSupport:
     def SaiUnInitialize(self, port): EPN256.Sai.UnInitialize(port)
     def SaiGetPlaybackDeviceName(self, port): return EPN256.Sai.GetPlaybackDeviceName(port)
     def SaiGetRecordingDeviceName(self, port): return EPN256.Sai.GetRecordingDeviceName(port)
+    def SaiSetVolume(self, port, percent): EPN256.Sai.SetVolume(port, percent)
+    def SaiGetVolume(self, port): return EPN256.Sai.GetVolume(port)
+    def SaiSetMicrophoneGainDb(self, port, decibels): EPN256.Sai.SetMicrophoneGainDb(port, decibels)
 
 
 class _EPN128BoardSupport:
@@ -139,6 +145,9 @@ class _EPN128BoardSupport:
     def SaiUnInitialize(self, port): EPN128.Sai.UnInitialize(port)
     def SaiGetPlaybackDeviceName(self, port): return EPN128.Sai.GetPlaybackDeviceName(port)
     def SaiGetRecordingDeviceName(self, port): return EPN128.Sai.GetRecordingDeviceName(port)
+    def SaiSetVolume(self, port, percent): EPN128.Sai.SetVolume(port, percent)
+    def SaiGetVolume(self, port): return EPN128.Sai.GetVolume(port)
+    def SaiSetMicrophoneGainDb(self, port, decibels): EPN128.Sai.SetMicrophoneGainDb(port, decibels)
 
 
 # Pick the matching board's BoardSupport from ChipDetect.Current. Runs once

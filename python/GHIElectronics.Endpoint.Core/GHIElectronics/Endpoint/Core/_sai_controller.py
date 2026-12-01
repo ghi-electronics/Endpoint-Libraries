@@ -51,3 +51,23 @@ class SaiController:
         while something plays: use SaiRecording, which keeps the clocks
         running by itself, or play at the same time."""
         return BoardSupport.Current().SaiGetRecordingDeviceName(port)
+
+    @staticmethod
+    def SetVolume(port, percent):
+        """Sets the output volume of the codec on the SAI (headphone and
+        speaker), 0 (off) to 100 %. Initialize must have been called. On an SAI
+        whose codec is not part of the board (EPM815's I2S2), set the volume
+        with the codec's own driver (for example ES8311Controller.Volume)."""
+        BoardSupport.Current().SaiSetVolume(port, percent)
+
+    @staticmethod
+    def GetVolume(port):
+        """The output volume of the codec on the SAI, 0 to 100 %."""
+        return BoardSupport.Current().SaiGetVolume(port)
+
+    @staticmethod
+    def SetMicrophoneGainDb(port, decibels):
+        """Sets the microphone gain of the codec on the SAI, in dB. Values
+        outside the codec's range are limited to it (EPN256's NAU8822: -12 to
+        +35.25 dB). Initialize must have been called."""
+        BoardSupport.Current().SaiSetMicrophoneGainDb(port, decibels)

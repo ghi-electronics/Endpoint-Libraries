@@ -167,3 +167,16 @@ ENDPOINT_API int endpoint_mp3_read(void* decoder, int16_t* samples, int count, i
 ENDPOINT_API int endpoint_mp3_close(void* decoder) {
     return Call([&] { delete Decoder(decoder); });
 }
+
+// One named control of a card's mixer, in % of its range or in dB (see Sound.h)
+ENDPOINT_API int endpoint_mixer_get_percent(const char* card, const char* control, int capture, int* percent) {
+    return Call([&] { *percent = Sound::GetControlPercent(Text(card), Text(control), capture != 0); });
+}
+
+ENDPOINT_API int endpoint_mixer_set_percent(const char* card, const char* control, int capture, int percent) {
+    return Call([&] { Sound::SetControlPercent(Text(card), Text(control), capture != 0, percent); });
+}
+
+ENDPOINT_API int endpoint_mixer_set_decibels(const char* card, const char* control, int capture, double db) {
+    return Call([&] { Sound::SetControlDecibels(Text(card), Text(control), capture != 0, db); });
+}

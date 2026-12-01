@@ -8,6 +8,8 @@ import threading
 import time
 
 from GHIElectronics.Endpoint.Core._board_support import Pinmux
+from GHIElectronics.Endpoint.Core._errors import ArgumentOutOfRangeException, InvalidOperationException
+from GHIElectronics.Endpoint.Core._native import native
 
 # MA35D pull settings, as packed into the function word below.
 PULL_NONE = 0
@@ -921,6 +923,40 @@ class EPN256:
             device as playback: the NAU8822 is full duplex)"""
             cls._get(port)
             return f"plughw:{port},0"
+
+        # The on-SoM NAU8822's controls: the headphone and speaker outputs, set
+        # together from one volume, and the microphone's PGA.
+        _output_controls = ("Headphone", "Speaker")
+        _microphone_control = "PGA"
+
+        @classmethod
+        def _card(cls, port):
+            cls._get(port)
+            if not os.path.isdir(f"/proc/asound/{port}"):
+                raise InvalidOperationException(
+                    f"{port} has no sound card: call SaiController.Initialize({port}) first")
+            return port.encode()
+
+        @classmethod
+        def SetVolume(cls, port, percent):
+            """Sets the NAU8822's output volume (headphone and speaker), 0 to 100 %."""
+            card = cls._card(port)
+            if not 0 <= percent <= 100:
+                raise ArgumentOutOfRangeException(f"percent: 0 to 100 (got {percent})")
+            for control in cls._output_controls:
+                native.mixer_set_percent(card, control.encode(), 0, int(percent))
+
+        @classmethod
+        def GetVolume(cls, port):
+            """The NAU8822's output volume, 0 to 100 %."""
+            percent = native.out_int()
+            native.mixer_get_percent(cls._card(port), cls._output_controls[0].encode(), 0, native.ref(percent))
+            return percent.value
+
+        @classmethod
+        def SetMicrophoneGainDb(cls, port, decibels):
+            """Sets the NAU8822's microphone gain (PGA), -12 to +35.25 dB in 0.75 dB steps."""
+            native.mixer_set_decibels(cls._card(port), cls._microphone_control.encode(), 1, float(decibels))
 
     class StorageController:
         """Storage controller name strings, for

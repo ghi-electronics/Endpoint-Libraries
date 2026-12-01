@@ -870,6 +870,44 @@ inline std::string GetPlaybackDeviceName(const std::string& port) { return std::
 // The ALSA device that records from it (the same card and device: the NAU8822 is full duplex)
 inline std::string GetRecordingDeviceName(const std::string& port) { return std::string("plughw:") + Get(port).name + ",0"; }
 
+// The on-SoM NAU8822's controls: the headphone and speaker outputs, set
+// together from one volume, and the microphone's PGA
+inline constexpr const char* OutputControls[] = {"Headphone", "Speaker"};
+inline constexpr const char* MicrophoneControl = "PGA";
+
+// The block's sound card, which Initialize starts
+inline const char* Card(const std::string& port) {
+    const auto& b = Get(port);
+    struct stat st{};
+    if (stat((std::string("/proc/asound/") + b.name).c_str(), &st) != 0) {
+        throw InvalidOperationException(std::string(b.name) + " has no sound card: call SaiController::Initialize(" + b.name +
+                                        ") first");
+    }
+    return b.name;
+}
+
+// Sets the NAU8822's output volume (headphone and speaker), 0 to 100 %
+inline void SetVolume(const std::string& port, int percent) {
+    const char* card = Card(port);
+    if (percent < 0 || percent > 100) {
+        throw ArgumentOutOfRangeException("percent: 0 to 100");
+    }
+    for (const char* control : OutputControls) {
+        Core::detail::Check(endpoint_mixer_set_percent(card, control, 0, percent));
+    }
+}
+
+// The NAU8822's output volume, 0 to 100 %
+inline int GetVolume(const std::string& port) {
+    int percent = 0;
+    Core::detail::Check(endpoint_mixer_get_percent(Card(port), OutputControls[0], 0, &percent));
+    return percent;
+}
+
+// Sets the NAU8822's microphone gain (PGA), -12 to +35.25 dB in 0.75 dB steps
+inline void SetMicrophoneGainDb(const std::string& port, double decibels) {
+    Core::detail::Check(endpoint_mixer_set_decibels(Card(port), MicrophoneControl, 1, decibels));
+}
 }  // namespace Sai
 
 namespace GHIElectronics::Endpoint::Core::EPN256::Adc {

@@ -32,6 +32,16 @@ namespace GHIElectronics.Endpoint.Core.Internal {
 
         // SD cards and USB drives: the callback (context, hdc, status, volume label) runs on the library's storage thread
 
+        // One named control of a sound card's mixer, in % of its range or in dB
+        [LibraryImport(Library, EntryPoint = "endpoint_mixer_get_percent", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int MixerGetPercent(string card, string control, int capture, out int percent);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_mixer_set_percent", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int MixerSetPercent(string card, string control, int capture, int percent);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_mixer_set_decibels", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int MixerSetDecibels(string card, string control, int capture, double decibels);
+
         [LibraryImport(Library, EntryPoint = "endpoint_storage_create", StringMarshalling = StringMarshalling.Utf8)]
         public static partial int StorageCreate(string name, delegate* unmanaged<nint, nint, int, byte*, void> callback,
                                                 nint context, out nint controller);
