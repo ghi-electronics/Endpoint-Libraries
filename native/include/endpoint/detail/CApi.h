@@ -179,6 +179,31 @@ int endpoint_sound_get_volume(void* device, int capture, int64_t* volume);
 int endpoint_sound_set_volume(void* device, int capture, int64_t volume);
 int endpoint_sound_get_mute(void* device, int capture, int* mute);
 int endpoint_sound_set_mute(void* device, int capture, int mute);
+
+// SAI: EPM815's setup, SaiPlayback and SaiRecording (times in seconds)
+int endpoint_sai_initialize(const char* port);
+int endpoint_sai_uninitialize(const char* port);
+int endpoint_sai_get_playback_device_name(const char* port, char* buffer, int size);
+int endpoint_sai_get_recording_device_name(const char* port, char* buffer, int size);
+int endpoint_saiplayback_create(const char* port, const char* device, int sampleRate, int channels, double queueSeconds,
+                                double latencySeconds, void** playback, double* actualLatency);
+int endpoint_saiplayback_dispose(void* playback);
+int endpoint_saiplayback_start(void* playback);
+int endpoint_saiplayback_stop(void* playback);
+int endpoint_saiplayback_write(void* playback, const int16_t* samples, int count, int64_t* position);
+int endpoint_saiplayback_clear(void* playback);
+int endpoint_saiplayback_position(void* playback, int64_t* position);
+int endpoint_saiplayback_end_position(void* playback, int64_t* position);
+int endpoint_saiplayback_pending(void* playback, double* seconds);
+int endpoint_saiplayback_wait_until_played(void* playback, double timeoutSeconds, int* played);
+int endpoint_saiplayback_state(void* playback, int* running, int* underruns);
+int endpoint_sairecording_create(const char* port, const char* device, const char* playbackDevice, int sampleRate,
+                                 int channels, double latencySeconds, void** recording, double* actualLatency);
+int endpoint_sairecording_dispose(void* recording);
+int endpoint_sairecording_start(void* recording);
+int endpoint_sairecording_stop(void* recording);
+int endpoint_sairecording_read(void* recording, int16_t* samples, int count);
+int endpoint_sairecording_state(void* recording, int* running, int* overruns);
 int endpoint_mp3_open(const char* path, const uint8_t* data, int length, void** decoder, int* sampleRate, int* channels,
                       int64_t* samples);
 int endpoint_mp3_read(void* decoder, int16_t* samples, int count, int* got);

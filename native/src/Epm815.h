@@ -45,6 +45,14 @@ void Initialize(const std::string& port, int bitrate);
 void UnInitialize(const std::string& port);
 }  // namespace Can
 
+namespace Sai {
+// I2s2 = "I2S2" (ST's SAI2 block)
+void Initialize(const std::string& port);
+void UnInitialize(const std::string& port);
+std::string GetPlaybackDeviceName(const std::string& port);
+std::string GetRecordingDeviceName(const std::string& port);
+}  // namespace Sai
+
 }  // namespace Epm815
 
 }  // namespace GHIElectronics::Endpoint::Internal

@@ -35,6 +35,17 @@ template = here.parent.parent / "Endpoint-Extensions" / "vscode" / "templates" /
 if not template.exists():
     sys.exit(f"{template} is missing. Run Endpoint-Extensions/vscode/scripts/copy-sdk.js first.")
 
+# The staged headers must carry the libraries' version ("0.5.6" for "0.5.6-preview"):
+# a Version.h left at an older version would otherwise be published under the new
+# folder, and customers who ask for the new version would get the old one.
+expected = version.split("-", 1)[0]
+staged = (template / "include" / "endpoint" / "Version.h").read_text(encoding="utf-8")
+parts = [re.search(rf"#define ENDPOINT_VERSION_{p} (\d+)", staged) for p in ("MAJOR", "MINOR", "PATCH")]
+found = ".".join(m.group(1) for m in parts if m)
+if found != expected:
+    sys.exit(f"The staged headers are version {found}, not {expected}: set it in include/endpoint/Version.h, "
+             "rebuild libendpoint and run copy-sdk.js again.")
+
 target_dir = here / "publish" / version
 if target_dir.exists():
     shutil.rmtree(target_dir)

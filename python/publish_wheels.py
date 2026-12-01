@@ -32,6 +32,14 @@ wheels = sorted(dist.glob("*.whl"))
 if not wheels:
     sys.exit(f"No wheels in {dist}. Run build_wheels.py first.")
 
+# Every wheel must carry the libraries' version ("0.5.6" for "0.5.6-preview"):
+# a pyproject.toml left at an older version would otherwise be published under
+# the new folder, and customers who ask for the new version would get the old one.
+expected = version.split("-", 1)[0]
+wrong = [w.name for w in wheels if w.name.split("-")[1] != expected]
+if wrong:
+    sys.exit(f"These wheels are not version {expected} (set it in their pyproject.toml): " + ", ".join(wrong))
+
 target = here / "publish" / version
 if target.exists():
     shutil.rmtree(target)

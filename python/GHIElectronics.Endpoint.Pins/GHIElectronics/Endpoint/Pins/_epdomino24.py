@@ -140,6 +140,10 @@ class EPDomino24:
         Can1 = EPM815.Can.Can1  # FDCAN1: PD1 (TX), PD0 (RX); 40-pin header (shares pins with I2C6 and UART4)
         Can2 = EPM815.Can.Can2  # FDCAN2: PB13 (TX), PB12 (RX); 40-pin header (shares pins with UART5)
 
+    class Sai:
+        """SAIs (I2S/TDM audio) bonded on EP-Domino24. Same strings as EPM815.Sai."""
+        I2s2 = EPM815.Sai.I2s2  # I2S2 header (ST's SAI2 block): PE0 (MCLK), PD13 (SCK), PD12 (FS), PD11 (SD A, out), PF11 (SD B, in). Shares PD12/PD13 with I2C1.
+
     class Pwm:
         """PWM-capable pins bonded on EP-Domino24."""
 

@@ -388,6 +388,51 @@ class EPM815:
             """Stops the port and gives its pins back, as they were before Initialize"""
             native.can_uninitialize(port.encode())
 
+    class Sai:
+        """The SAIs (serial audio interfaces: I2S and TDM), for SaiController
+        and GHIElectronics.Endpoint.Devices.Sai (SaiPlayback, SaiRecording),
+        or SoundDevice with SaiController.GetPlaybackDeviceName for WAV files:
+
+            SaiController.Initialize(EPM815.Sai.I2s2)
+            playback = SaiPlayback(EPM815.Sai.I2s2, sampleRate=48000, channels=2)
+
+        Frame format, set by the firmware: I2S style, 4 slots of 16 bits per
+        frame, the board is the clock master and sends MCLK = 256 x the sample
+        rate. Playback sends slots 0-1, recording takes slots 0-1; 16-bit
+        samples, 1 or 2 channels, standard rates from 8 to 96 kHz. Recording
+        runs on the playback clocks, so playback and recording use the same rate."""
+
+        I2s2 = "I2S2"
+        """I2S2 (ST's SAI2 block): PE0 (MCLK), PD13 (SCK, bit clock), PD12 (FS,
+        frame clock), PD11 (SD A, data out: playback), PF11 (SD B, data in:
+        recording). Shares PD12/PD13 with I2C1 and PE0 with UART8."""
+
+        @staticmethod
+        def Initialize(port):
+            """Connects the SAI's pins and starts its sound card"""
+            native.sai_initialize(port.encode())
+
+        @staticmethod
+        def UnInitialize(port):
+            """Gives the SAI's pins back, as they were before Initialize"""
+            native.sai_uninitialize(port.encode())
+
+        @staticmethod
+        def GetPlaybackDeviceName(port):
+            """The ALSA device that plays on the SAI (converts any format to the SAI's)"""
+            name = bytearray(64)
+            buffer, size = native.writable(name)
+            native.sai_get_playback_device_name(port.encode(), buffer, size)
+            return bytes(name).split(b"\0", 1)[0].decode()
+
+        @staticmethod
+        def GetRecordingDeviceName(port):
+            """The ALSA device that records from the SAI"""
+            name = bytearray(64)
+            buffer, size = native.writable(name)
+            native.sai_get_recording_device_name(port.encode(), buffer, size)
+            return bytes(name).split(b"\0", 1)[0].decode()
+
     class Adc:
         """The analog inputs, for GHIElectronics.Endpoint.Devices.Adc's AdcController"""
 

@@ -53,9 +53,8 @@ namespace GHIElectronics.Endpoint.Pins {
             private const int Mfp = 0x5;
 
             // The sound card's drivers. Order matters: codec first (so its
-            // DAI is registered before simple-card looks it up), with a
-            // forced rebind in between to beat the initial-probe race on
-            // the I2C bus, then the I2S CPU driver, then simple-audio-card.
+            // DAI is registered before simple-card looks it up), then the
+            // I2S CPU driver, then simple-audio-card.
             private const string CodecModule = "snd-soc-nau8822";
             private static readonly string[] CardModules = { "ma35d1-i2s", "snd-soc-simple-card" };
 
@@ -75,21 +74,25 @@ namespace GHIElectronics.Endpoint.Pins {
                     new PinFunction(b.Dout, Mfp),
                     new PinFunction(b.Din,  Mfp));
                 try {
-                    // Load the codec driver and force a clean probe: when the
-                    // module first registers, the kernel auto-probes the codec
-                    // on I2C2 and that can fail with -EIO if the bus is not
-                    // settled yet. Unbind + bind retries cleanly.
-                    KernelModules.Load(CodecModule);
-                    RebindCodec();
-                    // CPU DAI driver and simple-audio-card. simple-card looks
-                    // up both DAIs at probe and gives up if either is missing,
-                    // so after they load we rebind the "sound" platform device
-                    // to force it to retry with the now-registered codec DAI.
-                    foreach (var module in CardModules) {
-                        KernelModules.Load(module);
+                    var card = $"/proc/asound/{b.Name}";
+                    // A card that is up may be in use (by this program or
+                    // another): it is never unbound, which would pull it from
+                    // under a running stream and crash the kernel.
+                    if (!Directory.Exists(card)) {
+                        KernelModules.Load(CodecModule);
+                        foreach (var module in CardModules) {
+                            KernelModules.Load(module);
+                        }
+                        if (!WaitForCard(card, 300)) {
+                            // The first codec probe can fail (-EIO) before I2C2
+                            // settles, and simple-card looks up both DAIs only
+                            // once, at its probe. Probe the codec again, then
+                            // the card, now that the codec's DAI is registered.
+                            RebindCodec();
+                            RebindSoundCard();
+                            KernelModules.WaitFor(card);
+                        }
                     }
-                    RebindSoundCard();
-                    KernelModules.WaitFor($"/proc/asound/{b.Name}");
                 }
                 catch {
                     if (connected) {
@@ -97,6 +100,17 @@ namespace GHIElectronics.Endpoint.Pins {
                     }
                     throw;
                 }
+            }
+
+            private static bool WaitForCard(string card, int milliseconds) {
+                var deadline = Environment.TickCount64 + milliseconds;
+                while (!Directory.Exists(card)) {
+                    if (Environment.TickCount64 > deadline) {
+                        return false;
+                    }
+                    Thread.Sleep(10);
+                }
+                return true;
             }
 
             private static void RebindCodec() {

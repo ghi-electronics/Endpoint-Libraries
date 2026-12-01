@@ -793,6 +793,135 @@ class EPN256:
             finally:
                 os.close(fd)
 
+    class Sai:
+        """The I2S blocks bundled with EPN256 (MA35D1), for SaiController and
+        GHIElectronics.Endpoint.Devices.Sai (SaiPlayback, SaiRecording), or
+        SoundDevice with SaiController.GetPlaybackDeviceName for WAV files:
+
+            SaiController.Initialize(EPN256.Sai.I2s0)
+            playback = SaiPlayback(EPN256.Sai.I2s0, sampleRate=48000, channels=2)
+
+        Frame format set by the firmware: standard I2S, 16-bit samples,
+        stereo, MCLK = 256 x the sample rate, the MA35D1 is the clock master.
+        One DAI link, full duplex through the on-SoM NAU8822 codec (mono
+        microphone, stereo headphone), so playback and recording use the same
+        rate. The NAU8822 sits on I2C2 at 0x1A and is driven by the kernel's
+        codec driver: Initialize brings I2C2 up, and UnInitialize leaves it up
+        so other I2C2 devices keep working. Mirrors .NET's EPN256.Sai."""
+
+        I2s0 = "I2S0"
+        """I2S0: PN15 (MCLK), PK13 (BCLK), PK12 (LRCK/WS), PK15 (DO, playback),
+        PK14 (DI, recording). Codec on I2C2 at 0x1A."""
+
+        # One I2S block: its name (the simple-audio-card name, so the ALSA
+        # card appears as /proc/asound/<name>) and its five pins (MCLK, BCLK,
+        # LRCK, DO, DI). All five I2S0 pins are MFP function 5 on the MA35D1.
+        _blocks = {
+            "I2S0": (223, 173, 172, 175, 174),  # PN15, PK13, PK12, PK15, PK14
+        }
+        _mfp = 0x5
+
+        _gate = threading.Lock()
+        _open_count = {}
+        _i2c_taken = False
+
+        @classmethod
+        def _get(cls, port):
+            if port not in cls._blocks:
+                raise ValueError(f'There is no I2S "{port}": use EPN256.Sai.I2s0')
+            return cls._blocks[port]
+
+        @staticmethod
+        def _try_write_sysfs(path, value):
+            # One write(), errors ignored: unbinding a device that is not
+            # bound fails, and that is fine
+            try:
+                fd = os.open(path, os.O_WRONLY)
+            except OSError:
+                return
+            try:
+                os.write(fd, value.encode())
+            except OSError:
+                pass
+            finally:
+                os.close(fd)
+
+        @classmethod
+        def _rebind(cls, driver_path, device):
+            """Unbinds and binds the device again so its driver probes once more."""
+            if not os.path.isdir(driver_path):
+                return  # driver not loaded: nothing to rebind
+            cls._try_write_sysfs(f"{driver_path}/unbind", device)
+            time.sleep(0.02)
+            cls._try_write_sysfs(f"{driver_path}/bind", device)
+
+        @classmethod
+        def Initialize(cls, port):
+            """Connects the I2S block's pins and starts its sound card"""
+            pins = cls._get(port)
+            with cls._gate:
+                if cls._open_count.get(port, 0) > 0:
+                    cls._open_count[port] += 1
+                    return
+                # The NAU8822 lives on I2C2: bring the bus up once, and leave it up
+                if not cls._i2c_taken:
+                    EPN256.I2c.Initialize(EPN256.I2c.I2c2)
+                    cls._i2c_taken = True
+            _mux_pins([(pin, cls._mfp) for pin in pins])
+            try:
+                # A card that is up may be in use (by this program or another):
+                # it is never unbound, which would pull it from under a running
+                # stream and crash the kernel
+                card = f"/proc/asound/{port}"
+                if not os.path.isdir(card):
+                    # The codec first (so its DAI is registered before
+                    # simple-card looks it up), then the I2S driver and simple-audio-card
+                    _run("/sbin/modprobe", "snd-soc-nau8822")
+                    _run("/sbin/modprobe", "ma35d1-i2s")
+                    _run("/sbin/modprobe", "snd-soc-simple-card")
+                    if not _wait_path(card, is_dir=True, timeout_s=0.3):
+                        # The first codec probe can fail (-EIO) before I2C2
+                        # settles, and simple-card looks up both DAIs only once,
+                        # at its probe. Probe the codec again, then the card,
+                        # now that the codec's DAI is registered.
+                        cls._rebind("/sys/bus/i2c/drivers/nau8822", "2-001a")
+                        cls._rebind("/sys/bus/platform/drivers/asoc-simple-card", "sound")
+                        if not _wait_path(card, is_dir=True, timeout_s=1.0):
+                            raise OSError(f"{card} did not appear")
+            except BaseException:
+                _unmux_pins(pins)
+                raise
+            with cls._gate:
+                cls._open_count[port] = cls._open_count.get(port, 0) + 1
+
+        @classmethod
+        def UnInitialize(cls, port):
+            """Gives the I2S block's pins back, as they were before Initialize.
+            I2C2 stays up; call I2cController.UnInitialize on it separately."""
+            pins = cls._get(port)
+            with cls._gate:
+                n = cls._open_count.get(port, 0)
+                if n <= 0:
+                    return
+                if n == 1:
+                    cls._open_count.pop(port, None)
+                    _unmux_pins(pins)
+                else:
+                    cls._open_count[port] = n - 1
+
+        @classmethod
+        def GetPlaybackDeviceName(cls, port):
+            """The ALSA device that plays on the I2S block"""
+            cls._get(port)
+            return f"plughw:{port},0"
+
+        @classmethod
+        def GetRecordingDeviceName(cls, port):
+            """The ALSA device that records from the I2S block (the same card and
+            device as playback: the NAU8822 is full duplex)"""
+            cls._get(port)
+            return f"plughw:{port},0"
+
     class StorageController:
         """Storage controller name strings, for
         GHIElectronics.Endpoint.Devices.Storage.StorageController.FromName.

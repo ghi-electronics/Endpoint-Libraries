@@ -114,6 +114,11 @@ add_executable(cpp-media-test tests/CppMediaTest.cpp)
 target_include_directories(cpp-media-test PRIVATE include)
 target_link_libraries(cpp-media-test PRIVATE endpoint_static)
 
+# Board test of SaiController, SaiPlayback and SaiRecording (EPN256 I2S0 or EPM815 I2S2)
+add_executable(cpp-sai-test tests/CppSaiTest.cpp)
+target_include_directories(cpp-sai-test PRIVATE include)
+target_link_libraries(cpp-sai-test PRIVATE endpoint_static)
+
 # Board test of Camera (with a USB webcam)
 add_executable(cpp-camera-test tests/CppCameraTest.cpp)
 target_include_directories(cpp-camera-test PRIVATE include)

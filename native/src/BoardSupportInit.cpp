@@ -125,6 +125,11 @@ struct EPM815BoardSupport : Stm32StyleGpio {
         return Epm815Inputs;
     }
     const AnalogInput* AdcFind(int pin) override { return FindIn(Epm815Inputs, pin); }
+
+    void SaiInitialize(const std::string& port) override   { EPM815::Sai::Initialize(port); }
+    void SaiUnInitialize(const std::string& port) override { EPM815::Sai::UnInitialize(port); }
+    std::string SaiGetPlaybackDeviceName(const std::string& port) override  { return EPM815::Sai::GetPlaybackDeviceName(port); }
+    std::string SaiGetRecordingDeviceName(const std::string& port) override { return EPM815::Sai::GetRecordingDeviceName(port); }
 };
 
 struct EPN256BoardSupport : Stm32StyleGpio {
@@ -160,6 +165,11 @@ struct EPN256BoardSupport : Stm32StyleGpio {
         return Epn256Inputs;
     }
     const AnalogInput* AdcFind(int pin) override { return FindIn(Epn256Inputs, pin); }
+
+    void SaiInitialize(const std::string& port) override   { EPN256::Sai::Initialize(port); }
+    void SaiUnInitialize(const std::string& port) override { EPN256::Sai::UnInitialize(port); }
+    std::string SaiGetPlaybackDeviceName(const std::string& port) override  { return EPN256::Sai::GetPlaybackDeviceName(port); }
+    std::string SaiGetRecordingDeviceName(const std::string& port) override { return EPN256::Sai::GetRecordingDeviceName(port); }
 };
 
 // EPN128 (Chili Pro): no SPI / PWM bonded out — inherit UnknownBoardSupport's
@@ -190,6 +200,11 @@ struct EPN128BoardSupport : Stm32StyleGpio {
         return Epn128Inputs;
     }
     const AnalogInput* AdcFind(int pin) override { return FindIn(Epn128Inputs, pin); }
+
+    void SaiInitialize(const std::string& port) override   { EPN128::Sai::Initialize(port); }
+    void SaiUnInitialize(const std::string& port) override { EPN128::Sai::UnInitialize(port); }
+    std::string SaiGetPlaybackDeviceName(const std::string& port) override  { return EPN128::Sai::GetPlaybackDeviceName(port); }
+    std::string SaiGetRecordingDeviceName(const std::string& port) override { return EPN128::Sai::GetRecordingDeviceName(port); }
 };
 
 // Pick + register the matching BoardSupport at libendpoint load. Runs once

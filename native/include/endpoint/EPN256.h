@@ -741,6 +741,137 @@ inline void UnInitialize(const std::string& device) {
 
 }  // namespace SerialPort
 
+namespace GHIElectronics::Endpoint::Core::EPN256::Sai {
+
+// The I2S blocks bundled with EPN256 (MA35D1), for SaiController and
+// Devices::Sai (SaiPlayback, SaiRecording), or Devices::Sound::SoundDevice
+// with SaiController::GetPlaybackDeviceName for WAV files. Mirrors .NET's
+// EPN256.Sai.
+//
+// Frame format set by the firmware: standard I2S, 16-bit samples, stereo,
+// MCLK = 256 x the sample rate, the MA35D1 is the clock master. One DAI link,
+// full duplex through the on-SoM NAU8822 codec (mono microphone, stereo
+// headphone), so playback and recording use the same rate. The NAU8822 sits
+// on I2C2 at 0x1A and is driven by the kernel's codec driver: Initialize
+// brings I2C2 up, and UnInitialize leaves it up so other I2C2 devices keep
+// working.
+//
+//   SaiController::Initialize(EPN256::Sai::I2s0);
+//   Devices::Sai::SaiPlayback playback(EPN256::Sai::I2s0, 48000, 2);
+
+// I2S0: PN15 (MCLK), PK13 (BCLK), PK12 (LRCK/WS), PK15 (DO, playback),
+// PK14 (DI, recording). Codec on I2C2 at 0x1A.
+inline constexpr const char* I2s0 = "I2S0";
+
+// One I2S block: its name (the simple-audio-card name, so the ALSA card
+// appears as /proc/asound/<name>) and its five pins. All five I2S0 pins are
+// MFP function 5 on the MA35D1.
+struct Block { const char* name; int mclk, bclk, lrck, dout, din; };
+
+inline constexpr int Mfp = 0x5;
+
+inline const Block& Get(const std::string& port) {
+    using P = EPN256::Gpio::Pin;
+    static const Block blocks[] = {{"I2S0", P::PN15, P::PK13, P::PK12, P::PK15, P::PK14}};
+    for (const auto& b : blocks) {
+        if (port == b.name) return b;
+    }
+    throw ArgumentException("There is no I2S \"" + port + "\": use EPN256::Sai::I2s0");
+}
+
+inline std::mutex& Gate() { static std::mutex g; return g; }
+inline std::map<std::string, int>& OpenCount() { static std::map<std::string, int> m; return m; }
+inline bool& I2cTaken() { static bool b = false; return b; }
+
+// Writes value to a sysfs file in one write(); errors are ignored (unbinding
+// a device that is not bound fails, and that is fine)
+inline void TryWriteSysfs(const std::string& path, const std::string& value) {
+    int fd = ::open(path.c_str(), O_WRONLY);
+    if (fd < 0) return;
+    ssize_t written = ::write(fd, value.data(), value.size());
+    (void)written;
+    ::close(fd);
+}
+
+// Unbinds and binds device again so its driver probes once more
+inline void Rebind(const std::string& driverPath, const std::string& device) {
+    struct stat st{};
+    if (stat(driverPath.c_str(), &st) != 0) return;  // driver not loaded: nothing to rebind
+    TryWriteSysfs(driverPath + "/unbind", device);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    TryWriteSysfs(driverPath + "/bind", device);
+}
+
+// Connects the I2S block's pins and starts its sound card
+inline void Initialize(const std::string& port) {
+    const auto& b = Get(port);
+    {
+        std::lock_guard lock(Gate());
+        if (OpenCount()[port] > 0) {
+            OpenCount()[port]++;
+            return;
+        }
+        // The NAU8822 lives on I2C2: bring the bus up once, and leave it up
+        if (!I2cTaken()) {
+            I2c::Initialize(I2c::I2c2);
+            I2cTaken() = true;
+        }
+    }
+    detail::MuxPins({{b.mclk, Mfp}, {b.bclk, Mfp}, {b.lrck, Mfp}, {b.dout, Mfp}, {b.din, Mfp}});
+    try {
+        // A card that is up may be in use (by this program or another): it is
+        // never unbound, which would pull it from under a running stream and
+        // crash the kernel
+        std::string card = std::string("/proc/asound/") + b.name;
+        struct stat st{};
+        if (stat(card.c_str(), &st) != 0) {
+            // The codec first (so its DAI is registered before simple-card
+            // looks it up), then the I2S driver and simple-audio-card
+            detail::RunChecked("/sbin/modprobe", {"snd-soc-nau8822"});
+            detail::RunChecked("/sbin/modprobe", {"ma35d1-i2s"});
+            detail::RunChecked("/sbin/modprobe", {"snd-soc-simple-card"});
+            if (!detail::WaitPath(card, true, 300)) {
+                // The first codec probe can fail (-EIO) before I2C2 settles,
+                // and simple-card looks up both DAIs only once, at its probe.
+                // Probe the codec again, then the card, now that the codec's
+                // DAI is registered.
+                Rebind("/sys/bus/i2c/drivers/nau8822", "2-001a");
+                Rebind("/sys/bus/platform/drivers/asoc-simple-card", "sound");
+                if (!detail::WaitPath(card, true)) {
+                    throw IOException(card + " did not appear");
+                }
+            }
+        }
+    }
+    catch (...) {
+        detail::UnmuxPins({b.mclk, b.bclk, b.lrck, b.dout, b.din});
+        throw;
+    }
+    std::lock_guard lock(Gate());
+    OpenCount()[port]++;
+}
+
+// Gives the I2S block's pins back, as they were before Initialize. I2C2 stays
+// up; call I2cController::UnInitialize on it separately.
+inline void UnInitialize(const std::string& port) {
+    const auto& b = Get(port);
+    std::lock_guard lock(Gate());
+    auto it = OpenCount().find(port);
+    if (it == OpenCount().end() || it->second <= 0) return;
+    if (--it->second == 0) {
+        OpenCount().erase(it);
+        detail::UnmuxPins({b.mclk, b.bclk, b.lrck, b.dout, b.din});
+    }
+}
+
+// The ALSA device that plays on the I2S block
+inline std::string GetPlaybackDeviceName(const std::string& port) { return std::string("plughw:") + Get(port).name + ",0"; }
+
+// The ALSA device that records from it (the same card and device: the NAU8822 is full duplex)
+inline std::string GetRecordingDeviceName(const std::string& port) { return std::string("plughw:") + Get(port).name + ",0"; }
+
+}  // namespace Sai
+
 namespace GHIElectronics::Endpoint::Core::EPN256::Adc {
 
 // The analog inputs bundled with EPN256, for Devices::Adc::AdcController.

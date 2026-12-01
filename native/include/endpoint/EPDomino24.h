@@ -158,6 +158,12 @@ struct Can {
     static constexpr const char* Can2 = EPM815::Can::Can2;  // FDCAN2: PB13 (TX), PB12 (RX); 40-pin header (shares pins with UART5)
 };
 
+// SAIs (I2S/TDM audio) bonded on EP-Domino24. Same strings as EPM815::Sai.
+struct Sai {
+    // I2S2 header (ST's SAI2 block): PE0 (MCLK), PD13 (SCK), PD12 (FS), PD11 (SD A, out), PF11 (SD B, in). Shares PD12/PD13 with I2C1.
+    static constexpr const char* I2s2 = EPM815::Sai::I2s2;
+};
+
 // PWM-capable pins bonded on EP-Domino24.
 struct Pwm {
     // PWM pins. Subset of EPM815::Pwm::Pin.

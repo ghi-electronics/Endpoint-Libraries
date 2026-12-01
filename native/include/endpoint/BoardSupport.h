@@ -85,6 +85,15 @@ struct IBoardSupport {
     // AdcController::PinCount and SupportsAnalogInput stay answerable.
     virtual const AnalogInput* AdcInputs(int* count) = 0;
     virtual const AnalogInput* AdcFind(int pin) = 0;
+
+    // SAI (I2S / TDM audio). Last in the table so board drivers built before
+    // it keep their layout for everything above.
+    virtual void SaiInitialize(const std::string& port) = 0;
+    virtual void SaiUnInitialize(const std::string& port) = 0;
+    // ALSA device that plays on the SAI ("plughw:I2S2,0" on EPM815)
+    virtual std::string SaiGetPlaybackDeviceName(const std::string& port) = 0;
+    // ALSA device that records from the SAI ("plughw:I2S2,1" on EPM815)
+    virtual std::string SaiGetRecordingDeviceName(const std::string& port) = 0;
 };
 
 // Default board support: every method throws with a helpful message. Lives
@@ -118,6 +127,11 @@ struct UnknownBoardSupport : IBoardSupport {
 
     const AnalogInput* AdcInputs(int* count) override { *count = 0; return nullptr; }
     const AnalogInput* AdcFind(int) override          { return nullptr; }
+
+    void SaiInitialize(const std::string&) override                    { Nope("SAI"); }
+    void SaiUnInitialize(const std::string&) override                  { Nope("SAI"); }
+    std::string SaiGetPlaybackDeviceName(const std::string&) override  { Nope("SAI"); }
+    std::string SaiGetRecordingDeviceName(const std::string&) override { Nope("SAI"); }
 
 protected:
     [[noreturn]] void Nope(const char* what) const {

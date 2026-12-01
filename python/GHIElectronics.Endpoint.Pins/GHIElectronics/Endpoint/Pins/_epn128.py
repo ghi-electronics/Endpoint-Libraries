@@ -10,6 +10,8 @@ import time
 
 # MA35D0 and MA35D1 pack a pin's function the same way, so EPN128 reuses
 # EPN256's pinmux helpers rather than repeating them.
+from GHIElectronics.Endpoint.Core._errors import NotSupportedException
+
 from ._epn256 import PULL_UP, _mux_pins, _unmux_pins
 
 
@@ -570,3 +572,28 @@ class EPN128:
 
         Id = "EPN128.Watchdog"
         """The watchdog's name, for WatchdogController.FromName"""
+
+    class Sai:
+        """SAI (I2S audio): the same API as EPN256.Sai. Not supported on EPN128
+        yet: every call raises NotSupportedException. Mirrors .NET's EPN128.Sai."""
+
+        _reason = "SAI (I2S) is not supported on EPN128 (MA35D0 Chili Pro) yet."
+
+        @classmethod
+        def Initialize(cls, port):
+            """Not supported on EPN128 yet"""
+            raise NotSupportedException(cls._reason)
+
+        @classmethod
+        def UnInitialize(cls, port):
+            """Nothing to give back: Initialize never succeeds on EPN128"""
+
+        @classmethod
+        def GetPlaybackDeviceName(cls, port):
+            """Not supported on EPN128 yet"""
+            raise NotSupportedException(cls._reason)
+
+        @classmethod
+        def GetRecordingDeviceName(cls, port):
+            """Not supported on EPN128 yet"""
+            raise NotSupportedException(cls._reason)

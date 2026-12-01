@@ -174,6 +174,39 @@ struct EPM815 {
         static void UnInitialize(const std::string& port) { detail::Check(endpoint_can_uninitialize(port.c_str())); }
     };
 
+    // The SAIs (serial audio interfaces: I2S and TDM), for SaiController and
+    // Devices::Sai (SaiPlayback, SaiRecording), or Devices::Sound::SoundDevice
+    // with SaiController::GetPlaybackDeviceName for WAV files.
+    //
+    // Frame format, set by the firmware: I2S style, 4 slots of 16 bits per
+    // frame, the board is the clock master and sends MCLK = 256 x the sample
+    // rate. Playback sends slots 0-1, recording takes slots 0-1; 16-bit
+    // samples, 1 or 2 channels, standard rates from 8 to 96 kHz. Recording
+    // runs on the playback clocks, so playback and recording use the same rate.
+    struct Sai {
+        // I2S2 (ST's SAI2 block): PE0 (MCLK), PD13 (SCK, bit clock), PD12 (FS,
+        // frame clock), PD11 (SD A, data out: playback), PF11 (SD B, data in:
+        // recording). Shares PD12/PD13 with I2C1 and PE0 with UART8.
+        static constexpr const char* I2s2 = "I2S2";
+
+        // Connects the SAI's pins and starts its sound card
+        static void Initialize(const std::string& port) { detail::Check(endpoint_sai_initialize(port.c_str())); }
+        // Gives the SAI's pins back, as they were before Initialize
+        static void UnInitialize(const std::string& port) { detail::Check(endpoint_sai_uninitialize(port.c_str())); }
+        // The ALSA device that plays on the SAI (converts any format to the SAI's)
+        static std::string GetPlaybackDeviceName(const std::string& port) {
+            char name[64];
+            detail::Check(endpoint_sai_get_playback_device_name(port.c_str(), name, sizeof name));
+            return name;
+        }
+        // The ALSA device that records from the SAI
+        static std::string GetRecordingDeviceName(const std::string& port) {
+            char name[64];
+            detail::Check(endpoint_sai_get_recording_device_name(port.c_str(), name, sizeof name));
+            return name;
+        }
+    };
+
     // The analog inputs, for Devices::Adc::AdcController
     struct Adc {
         struct Pin {

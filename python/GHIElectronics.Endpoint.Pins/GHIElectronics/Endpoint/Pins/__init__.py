@@ -58,6 +58,11 @@ class _EPM815BoardSupport:
         EPM815.SerialPort.Initialize(portName, enableHardwareFlowControl)
     def SerialPortUnInitialize(self, portName): EPM815.SerialPort.UnInitialize(portName)
 
+    def SaiInitialize(self, port): EPM815.Sai.Initialize(port)
+    def SaiUnInitialize(self, port): EPM815.Sai.UnInitialize(port)
+    def SaiGetPlaybackDeviceName(self, port): return EPM815.Sai.GetPlaybackDeviceName(port)
+    def SaiGetRecordingDeviceName(self, port): return EPM815.Sai.GetRecordingDeviceName(port)
+
 
 class _EPN256BoardSupport:
     """Fills in Core.BoardSupport for the EPN256 board. Mirrors .NET's
@@ -88,6 +93,11 @@ class _EPN256BoardSupport:
     def SerialPortInitialize(self, portName, enableHardwareFlowControl):
         EPN256.SerialPort.Initialize(portName, enableHardwareFlowControl)
     def SerialPortUnInitialize(self, portName): EPN256.SerialPort.UnInitialize(portName)
+
+    def SaiInitialize(self, port): EPN256.Sai.Initialize(port)
+    def SaiUnInitialize(self, port): EPN256.Sai.UnInitialize(port)
+    def SaiGetPlaybackDeviceName(self, port): return EPN256.Sai.GetPlaybackDeviceName(port)
+    def SaiGetRecordingDeviceName(self, port): return EPN256.Sai.GetRecordingDeviceName(port)
 
 
 class _EPN128BoardSupport:
@@ -124,6 +134,11 @@ class _EPN128BoardSupport:
     def SerialPortInitialize(self, portName, enableHardwareFlowControl):
         EPN128.SerialPort.Initialize(portName, enableHardwareFlowControl)
     def SerialPortUnInitialize(self, portName): EPN128.SerialPort.UnInitialize(portName)
+
+    def SaiInitialize(self, port): EPN128.Sai.Initialize(port)
+    def SaiUnInitialize(self, port): EPN128.Sai.UnInitialize(port)
+    def SaiGetPlaybackDeviceName(self, port): return EPN128.Sai.GetPlaybackDeviceName(port)
+    def SaiGetRecordingDeviceName(self, port): return EPN128.Sai.GetRecordingDeviceName(port)
 
 
 # Pick the matching board's BoardSupport from ChipDetect.Current. Runs once

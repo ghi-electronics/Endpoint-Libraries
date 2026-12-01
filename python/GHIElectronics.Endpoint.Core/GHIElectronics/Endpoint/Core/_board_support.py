@@ -67,6 +67,11 @@ class UnknownBoardSupport:
     def SerialPortUnInitialize(self, port_name):
         self._nope("serial port")
 
+    def SaiInitialize(self, port):             self._nope("SAI")
+    def SaiUnInitialize(self, port):           self._nope("SAI")
+    def SaiGetPlaybackDeviceName(self, port):  self._nope("SAI")
+    def SaiGetRecordingDeviceName(self, port): self._nope("SAI")
+
     def _nope(self, what):
         raise NotImplementedError(
             f"{what} is not supported on this board ('{self.Name}'). "

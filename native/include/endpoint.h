@@ -1,7 +1,7 @@
 // GHI Electronics Endpoint for C++: the board's hardware with the same API
 // as .NET (System.Device.Gpio, I2c, Spi, Pwm, Analog; System.IO.Ports;
 // Iot.Device.SocketCan; .NET IoT's RtcBase; TinyCLR's DAC and watchdog;
-// SD cards and USB drives; USB devices; .NET IoT's SoundDevice).
+// SD cards and USB drives; USB devices; .NET IoT's SoundDevice; SAI audio).
 //
 //   #include <endpoint.h>
 //   using namespace GHIElectronics::Endpoint::Core;
@@ -38,6 +38,8 @@
 #include "endpoint/Pwm.h"
 #include "endpoint/PwmController.h"
 #include "endpoint/Rtc.h"
+#include "endpoint/Sai.h"
+#include "endpoint/SaiController.h"
 #include "endpoint/SerialPortController.h"
 #include "endpoint/Sound.h"
 #include "endpoint/Spi.h"

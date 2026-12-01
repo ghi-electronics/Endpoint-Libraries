@@ -415,6 +415,20 @@ inline constexpr const char* Id = "EPN128.Watchdog";
 
 }  // namespace Watchdog
 
+namespace GHIElectronics::Endpoint::Core::EPN128::Sai {
+
+// SAI (I2S audio): the same API as EPN256::Sai. Not supported on EPN128 yet:
+// every call throws NotSupportedException. Mirrors .NET's EPN128.Sai.
+inline constexpr const char* Reason = "SAI (I2S) is not supported on EPN128 (MA35D0 Chili Pro) yet.";
+
+inline void Initialize(const std::string&) { throw NotSupportedException(Reason); }
+// Nothing to give back: Initialize never succeeds on EPN128
+inline void UnInitialize(const std::string&) {}
+inline std::string GetPlaybackDeviceName(const std::string&) { throw NotSupportedException(Reason); }
+inline std::string GetRecordingDeviceName(const std::string&) { throw NotSupportedException(Reason); }
+
+}  // namespace Sai
+
 namespace GHIElectronics::Endpoint::Core::EPN128::StorageController {
 
 // Storage controller name strings, for

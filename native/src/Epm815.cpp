@@ -414,4 +414,83 @@ void UnInitialize(const std::string& port) {
 
 }  // namespace Can
 
+// ---------------------------------------------------------------- SAI
+
+// The same as .NET's EPM815.Sai. Frame format, set by the firmware: I2S
+// style, 4 slots of 16 bits, the board is the clock master and sends MCLK =
+// 256 x the sample rate. Recording runs on the playback clocks.
+namespace Sai {
+
+namespace {
+
+// An SAI block: sub-block A plays and makes the clocks, sub-block B records on
+// A's clocks. The sound card has the block's name (the firmware's
+// simple-audio-card name): device 0 plays, device 1 records.
+struct Block {
+    const char* name;
+    uint64_t address;
+    int mclk, sck, fs, sdA, sdB;
+};
+
+const Block Blocks[] = {
+    {"I2S2", 0x4400B000, P('E', 0), P('D', 13), P('D', 12), P('D', 11), P('F', 11)},
+};
+
+constexpr int Alternate = 10;
+
+// The board has no udev: the card's drivers are loaded by name. The SAI
+// drivers need the card's codec stubs before the card can start.
+const char* const Modules[] = {
+    "snd-soc-stm32-sai", "snd-soc-stm32-sai-sub", "snd-soc-spdif-tx", "snd-soc-spdif-rx", "snd-soc-simple-card",
+};
+
+const Block& Get(const std::string& port) {
+    for (const auto& b : Blocks) {
+        if (port == b.name) {
+            return b;
+        }
+    }
+    ThrowArgument("There is no SAI \"" + port + "\": use EPM815.Sai.I2s2");
+}
+
+}  // namespace
+
+void Initialize(const std::string& port) {
+    const auto& b = Get(port);
+    std::error_code error;
+    if (!std::filesystem::is_directory("/proc/device-tree/soc/sai@" + Hex(b.address), error)) {
+        ThrowInvalidOperation(std::string("This firmware has no ") + b.name + ": update the board's firmware");
+    }
+
+    // Low speed edges on every pin, as ST's own boards (slew-rate 0), MCLK
+    // (12.288 MHz at 48 kHz) included. Faster edges couple into nearby wires:
+    // with medium edges on jumper wires, most I2C transfers to the codec
+    // failed while audio ran (38 of 200 OK; 200 of 200 with low edges).
+    auto connected = PeripheralPins::Connect(b.name, {{b.mclk, Alternate},
+                                                      {b.sck, Alternate},
+                                                      {b.fs, Alternate},
+                                                      {b.sdA, Alternate},
+                                                      {b.sdB, Alternate}});
+    try {
+        for (const char* module : Modules) {
+            KernelModules::Load(module);
+        }
+        KernelModules::WaitFor(std::string("/proc/asound/") + b.name);
+    }
+    catch (...) {
+        if (connected) {
+            PeripheralPins::Disconnect(b.name);
+        }
+        throw;
+    }
+}
+
+void UnInitialize(const std::string& port) { PeripheralPins::Disconnect(Get(port).name); }
+
+std::string GetPlaybackDeviceName(const std::string& port) { return std::string("plughw:") + Get(port).name + ",0"; }
+
+std::string GetRecordingDeviceName(const std::string& port) { return std::string("plughw:") + Get(port).name + ",1"; }
+
+}  // namespace Sai
+
 }  // namespace GHIElectronics::Endpoint::Internal::Epm815

@@ -1,6 +1,6 @@
 """GHI Electronics Endpoint chip-neutral runtime. The same shape as .NET's
 GHIElectronics.Endpoint.Core: chip-neutral controllers (I2cController,
-SpiController, ...) that dispatch through BoardSupport.Current, plus the
+SpiController, SaiController, ...) that dispatch through BoardSupport.Current, plus the
 error types raised by the Endpoint packages.
 
 Per-chip pin tables, bus constants, and board classes live in the Pins.*
@@ -30,6 +30,7 @@ from ._spi_controller import SpiController
 from ._pwm_controller import PwmController
 from ._serial_port_controller import SerialPortController
 from ._can_controller import CanController
+from ._sai_controller import SaiController
 
 __all__ = [
     "BoardSupport",
@@ -48,4 +49,5 @@ __all__ = [
     "PwmController",
     "SerialPortController",
     "CanController",
+    "SaiController",
 ]
