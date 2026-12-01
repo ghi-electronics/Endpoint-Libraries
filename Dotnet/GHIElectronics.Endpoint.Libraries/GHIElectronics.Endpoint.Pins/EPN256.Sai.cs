@@ -78,15 +78,17 @@ namespace GHIElectronics.Endpoint.Pins {
                     // Load the codec driver and force a clean probe: when the
                     // module first registers, the kernel auto-probes the codec
                     // on I2C2 and that can fail with -EIO if the bus is not
-                    // settled yet. Unbind + bind retries cleanly. Only after
-                    // the codec DAI is actually registered do we load the CPU
-                    // DAI driver and simple-audio-card, which reads both DAIs
-                    // at its probe time and gives up if either is missing.
+                    // settled yet. Unbind + bind retries cleanly.
                     KernelModules.Load(CodecModule);
                     RebindCodec();
+                    // CPU DAI driver and simple-audio-card. simple-card looks
+                    // up both DAIs at probe and gives up if either is missing,
+                    // so after they load we rebind the "sound" platform device
+                    // to force it to retry with the now-registered codec DAI.
                     foreach (var module in CardModules) {
                         KernelModules.Load(module);
                     }
+                    RebindSoundCard();
                     KernelModules.WaitFor($"/proc/asound/{b.Name}");
                 }
                 catch {
@@ -117,6 +119,33 @@ namespace GHIElectronics.Endpoint.Pins {
                 catch (IOException) {
                     // Already bound by the time we got here; WaitFor will
                     // confirm the card appeared.
+                }
+            }
+
+            // simple-audio-card binds the i2s0 CPU DAI to the nau8822 codec DAI
+            // once, at its own probe. If the codec DAI was not registered at
+            // that moment, no amount of modprobing simple-card again gets it to
+            // retry. Rebinding the "sound" platform device to the asoc-simple-card
+            // driver re-triggers its probe with the DAIs now in place.
+            private static void RebindSoundCard() {
+                const string device = "sound";
+                const string driverPath = "/sys/bus/platform/drivers/asoc-simple-card";
+                if (!Directory.Exists(driverPath)) {
+                    return;
+                }
+                try {
+                    File.WriteAllText($"{driverPath}/unbind", device);
+                }
+                catch (IOException) {
+                    // May not have bound on first try; the bind below will
+                    // produce the card.
+                }
+                Thread.Sleep(20);
+                try {
+                    File.WriteAllText($"{driverPath}/bind", device);
+                }
+                catch (IOException) {
+                    // Already bound; WaitFor will confirm the card appeared.
                 }
             }
 
