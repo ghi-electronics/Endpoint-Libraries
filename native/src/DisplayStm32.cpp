@@ -12,6 +12,7 @@
 
 #include "DisplayChip.h"
 
+#include <fcntl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -24,9 +25,18 @@ namespace GHIElectronics::Endpoint::Internal::Display::Chip {
 
 namespace {
 
-int RunAndWait(const char* path, char* const argv[]) {
+int RunAndWait(const char* path, char* const argv[], bool quiet = false) {
     pid_t child = fork();
     if (child == 0) {
+        if (quiet) {
+            // The caller handles failure itself: keep the child's messages
+            // off the user's console
+            int null = open("/dev/null", O_WRONLY);
+            if (null >= 0) {
+                dup2(null, STDERR_FILENO);
+                close(null);
+            }
+        }
         execv(path, argv);
         _exit(127);
     }
@@ -127,20 +137,27 @@ void ApplyPanel(const nlohmann::json& config) {
 }
 
 void UnloadPanel() {
-    // panel-simple first (depends on stm_drm's crtc), then stm_drm. Retry on
-    // EBUSY: closing /dev/fb0 in user code releases the last ref a few ms
-    // later. Give up quietly after ~500 ms per module; the next Enable() will
-    // reload and the stale instances will unload when their refcount drops.
-    const char* mods[] = {"panel-simple", "stm_drm"};
-    for (const char* m : mods) {
+    // stm_drm first, and panel-simple only once stm_drm is really gone.
+    // panel-simple has no module users, so the kernel lets it unload while
+    // stm_drm still holds its panel: stm_drm is then left with a freed
+    // connector, and the next modeset (the FBIOBLANK in the next Enable())
+    // oopses in drm_connector_list_iter_next (seen on EP-Domino24, 5.13).
+    // stm_drm stays busy while /dev/fb0 is open (closing it releases the last
+    // ref a few ms later), so retry for ~500 ms; if it is still busy, leave
+    // both loaded and the next Enable() reuses them.
+    auto unload = [](const char* module) {
         char* argv[] = {const_cast<char*>("modprobe"),
                         const_cast<char*>("-r"),
-                        const_cast<char*>(m),
+                        const_cast<char*>(module),
                         nullptr};
         for (int i = 0; i < 10; ++i) {
-            if (RunAndWait("/sbin/modprobe", argv) == 0) break;
+            if (RunAndWait("/sbin/modprobe", argv, /*quiet=*/true) == 0) return true;
             usleep(50 * 1000);
         }
+        return false;
+    };
+    if (unload("stm_drm")) {
+        unload("panel-simple");
     }
 }
 

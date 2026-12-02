@@ -28,9 +28,10 @@ namespace GHIElectronics.Endpoint.Pins {
             return (port == 9 ? PortZ : port, pin % 16);
         }
 
-        // Re-encode (port, line) back to the chip-neutral pin number expected
-        // by the C binary. Z=25 → 9 so the uint16 pin arg stays small.
-        private static int ToPin(int port, int line) => (port == PortZ ? 9 : port) * 16 + line;
+        // Re-encode (port, line) as the pin number the C binary expects:
+        // port * 16 + line with Z as 25 (stm32mp1.c reads port 9 as GPIOJ,
+        // whose clock is off, so PZ pins must not be sent as 9).
+        private static int ToPin(int port, int line) => port * 16 + line;
 
         // Function packing. Keep in sync with stm32mp1.c:
         //   [Mode:2][Type:1][Speed:2][Pull:2][AF:4]

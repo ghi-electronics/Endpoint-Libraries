@@ -15,8 +15,9 @@ constexpr int SpeedShift = 6,  SpeedMask = 0x3;
 constexpr int TypeShift  = 8,  TypeMask  = 0x1;
 constexpr int ModeShift  = 9,  ModeMask  = 0x3;
 
-// Re-encode (port, line) back to the chip-neutral pin number the C
-// binary expects. Z=25 -> 9 so the uint16 pin arg stays small.
+// Re-encode (port, line) as the pin number the C binary expects:
+// port * 16 + line with Z as 25 (stm32mp1.c reads port 9 as GPIOJ, whose
+// clock is off, so PZ pins must not be sent as 9).
 int ToPin(int port, int line) {
     if (line < 0 || line > 15) {
         ThrowArgumentOutOfRange("Pins are 0 to 15 in a port");
@@ -24,7 +25,7 @@ int ToPin(int port, int line) {
     if (port != PortZ && (port < 0 || port > 10)) {
         ThrowArgumentOutOfRange("Ports are A to K and Z");
     }
-    return (port == PortZ ? 9 : port) * 16 + line;
+    return (port == PortZ ? 25 : port) * 16 + line;
 }
 
 uint32_t Pack(Mode mode, OutputType type, Speed speed, Pull pull, int af) {
