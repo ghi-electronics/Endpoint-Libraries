@@ -10,7 +10,7 @@
          and never selects them as the "Latest" version for stable consumers. -->
     <EndpointLibrariesVersion>0.5.6-preview</EndpointLibrariesVersion>
 
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
