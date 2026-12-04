@@ -24,9 +24,11 @@ version = match.group(1).strip()
 # Strip "-preview" / "-rc.1" / etc. for the folder name.
 folder = re.sub(r"[-+].*$", "", version)
 
-nupkgs = sorted(output.glob("*.nupkg"))
+# Only this version's packages: output/ keeps the packages of earlier versions
+# too, and they must not land in this version's folder.
+nupkgs = sorted(output.glob(f"*.{version}.nupkg"))
 if not nupkgs:
-    sys.exit(f"No nupkgs in {output}. Run 'dotnet build -c Release' on the solution first.")
+    sys.exit(f"No {version} nupkgs in {output}. Run 'dotnet build -c Release' on the solution first.")
 
 target = here / "publish" / folder
 if target.exists():

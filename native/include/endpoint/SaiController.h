@@ -48,20 +48,9 @@ struct SaiController {
         return BoardSupport::Current().SaiGetRecordingDeviceName(port);
     }
 
-    // Sets the output volume of the codec on the SAI (headphone and speaker),
-    // 0 (off) to 100 %. Initialize must have been called. On an SAI whose codec
-    // is not part of the board (EPM815's I2S2), set the volume with the codec's
-    // own driver (for example ES8311Controller::Volume).
-    static void SetVolume(const std::string& port, int percent) { BoardSupport::Current().SaiSetVolume(port, percent); }
-
-    // The output volume of the codec on the SAI, 0 to 100 %
-    static int GetVolume(const std::string& port) { return BoardSupport::Current().SaiGetVolume(port); }
-
-    // Sets the microphone gain of the codec on the SAI, in dB. Values outside the
-    // codec's range are limited to it (EPN256's NAU8822: -12 to +35.25 dB).
-    static void SetMicrophoneGainDb(const std::string& port, double decibels) {
-        BoardSupport::Current().SaiSetMicrophoneGainDb(port, decibels);
-    }
+    // The codec on the SAI is a chip of its own: set it up, and set its volume,
+    // with its driver (for example NAU8822Controller on EPN256, ES8311Controller
+    // on EPM815).
 };
 
 }  // namespace GHIElectronics::Endpoint::Core

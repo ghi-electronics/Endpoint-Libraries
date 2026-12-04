@@ -10,7 +10,10 @@ namespace GHIElectronics.Endpoint.Core {
     /// <see cref="GetPlaybackDeviceName"/> and <see cref="GetRecordingDeviceName"/>.
     /// For live audio (a stream of samples, with low latency), use
     /// <c>SaiPlayback</c> and <c>SaiRecording</c> from the
-    /// <c>GHIElectronics.Endpoint.Devices.Sai</c> package.
+    /// <c>GHIElectronics.Endpoint.Devices.Sai</c> package. The codec on the
+    /// SAI is a chip of its own: set it up, and set its volume, with its
+    /// driver (for example <c>NAU8822Controller</c> on EPN256,
+    /// <c>ES8311Controller</c> on EPM815).
     ///
     /// The frame format is set by the firmware (the board's <c>Sai</c> class
     /// tells it, for example <c>EPM815.Sai</c>); the sample rate and channel
@@ -63,28 +66,5 @@ namespace GHIElectronics.Endpoint.Core {
         /// </remarks>
         public static string GetRecordingDeviceName(string port) =>
             BoardSupport.Current.SaiGetRecordingDeviceName(port);
-
-        /// <summary>
-        /// Sets the output volume of the codec on the SAI (headphone and speaker),
-        /// 0 (off) to 100 %. <see cref="Initialize"/> must have been called.
-        /// On an SAI whose codec is not part of the board (EPM815's I2S2), set the
-        /// volume with the codec's own driver (for example ES8311Controller.Volume).
-        /// </summary>
-        /// <param name="port">An SAI constant (for example <c>EPN256.Sai.I2s0</c>).</param>
-        /// <param name="percent">0 to 100.</param>
-        public static void SetVolume(string port, int percent) =>
-            BoardSupport.Current.SaiSetVolume(port, percent);
-
-        /// <summary>The output volume of the codec on the SAI, 0 to 100 %.</summary>
-        public static int GetVolume(string port) =>
-            BoardSupport.Current.SaiGetVolume(port);
-
-        /// <summary>
-        /// Sets the microphone gain of the codec on the SAI, in dB. Values outside
-        /// the codec's range are limited to it (EPN256's NAU8822: -12 to +35.25 dB).
-        /// <see cref="Initialize"/> must have been called.
-        /// </summary>
-        public static void SetMicrophoneGainDb(string port, double decibels) =>
-            BoardSupport.Current.SaiSetMicrophoneGainDb(port, decibels);
     }
 }

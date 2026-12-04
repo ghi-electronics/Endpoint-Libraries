@@ -748,19 +748,22 @@ namespace GHIElectronics::Endpoint::Core::EPN256::Sai {
 // with SaiController::GetPlaybackDeviceName for WAV files. Mirrors .NET's
 // EPN256.Sai.
 //
-// Frame format set by the firmware: standard I2S, 16-bit samples, stereo,
-// MCLK = 256 x the sample rate, the MA35D1 is the clock master. One DAI link,
-// full duplex through the on-SoM NAU8822 codec (mono microphone, stereo
-// headphone), so playback and recording use the same rate. The NAU8822 sits
-// on I2C2 at 0x1A and is driven by the kernel's codec driver: Initialize
-// brings I2C2 up, and UnInitialize leaves it up so other I2C2 devices keep
-// working.
+// Frame format set by the firmware: standard I2S, 16-bit samples, stereo.
+// The MA35D1 is the clock master and sends MCLK = 256 x the sample rate
+// (within 2 %). Playback and recording share the block's clocks, so they use
+// the same rate.
+//
+// The board's NAU8822 codec (headphone, speaker and microphone, on I2C2 at
+// 0x1A) is a chip of its own, not part of the MA35D1: set it up with its
+// driver, NAU8822Controller from GHIElectronics.Endpoint.Drivers.Nuvoton.NAU8822,
+// as an EPM815 program sets up its ES8311. Its volume and microphone gain are
+// there too.
 //
 //   SaiController::Initialize(EPN256::Sai::I2s0);
 //   Devices::Sai::SaiPlayback playback(EPN256::Sai::I2s0, 48000, 2);
 
 // I2S0: PN15 (MCLK), PK13 (BCLK), PK12 (LRCK/WS), PK15 (DO, playback),
-// PK14 (DI, recording). Codec on I2C2 at 0x1A.
+// PK14 (DI, recording). The board's NAU8822 codec is wired to it.
 inline constexpr const char* I2s0 = "I2S0";
 
 // One I2S block: its name (the simple-audio-card name, so the ALSA card
@@ -781,26 +784,6 @@ inline const Block& Get(const std::string& port) {
 
 inline std::mutex& Gate() { static std::mutex g; return g; }
 inline std::map<std::string, int>& OpenCount() { static std::map<std::string, int> m; return m; }
-inline bool& I2cTaken() { static bool b = false; return b; }
-
-// Writes value to a sysfs file in one write(); errors are ignored (unbinding
-// a device that is not bound fails, and that is fine)
-inline void TryWriteSysfs(const std::string& path, const std::string& value) {
-    int fd = ::open(path.c_str(), O_WRONLY);
-    if (fd < 0) return;
-    ssize_t written = ::write(fd, value.data(), value.size());
-    (void)written;
-    ::close(fd);
-}
-
-// Unbinds and binds device again so its driver probes once more
-inline void Rebind(const std::string& driverPath, const std::string& device) {
-    struct stat st{};
-    if (stat(driverPath.c_str(), &st) != 0) return;  // driver not loaded: nothing to rebind
-    TryWriteSysfs(driverPath + "/unbind", device);
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    TryWriteSysfs(driverPath + "/bind", device);
-}
 
 // Connects the I2S block's pins and starts its sound card
 inline void Initialize(const std::string& port) {
@@ -811,36 +794,24 @@ inline void Initialize(const std::string& port) {
             OpenCount()[port]++;
             return;
         }
-        // The NAU8822 lives on I2C2: bring the bus up once, and leave it up
-        if (!I2cTaken()) {
-            I2c::Initialize(I2c::I2c2);
-            I2cTaken() = true;
-        }
+    }
+    // Firmware that drove the NAU8822 from the kernel has no stub codecs: its
+    // card would never appear
+    struct stat st{};
+    if (stat("/proc/device-tree/i2s0-codec-out", &st) != 0) {
+        throw InvalidOperationException(std::string("This firmware has no ") + b.name +
+                                        " for SaiController: update the board's firmware");
     }
     detail::MuxPins({{b.mclk, Mfp}, {b.bclk, Mfp}, {b.lrck, Mfp}, {b.dout, Mfp}, {b.din, Mfp}});
     try {
-        // A card that is up may be in use (by this program or another): it is
-        // never unbound, which would pull it from under a running stream and
-        // crash the kernel
+        // The board has no udev: the card's drivers are loaded by name. The
+        // S/PDIF stubs stand in for a codec, so ALSA has a card.
+        for (const char* module : {"ma35d1-i2s", "snd-soc-spdif-tx", "snd-soc-spdif-rx", "snd-soc-simple-card"}) {
+            detail::RunChecked("/sbin/modprobe", {module});
+        }
         std::string card = std::string("/proc/asound/") + b.name;
-        struct stat st{};
-        if (stat(card.c_str(), &st) != 0) {
-            // The codec first (so its DAI is registered before simple-card
-            // looks it up), then the I2S driver and simple-audio-card
-            detail::RunChecked("/sbin/modprobe", {"snd-soc-nau8822"});
-            detail::RunChecked("/sbin/modprobe", {"ma35d1-i2s"});
-            detail::RunChecked("/sbin/modprobe", {"snd-soc-simple-card"});
-            if (!detail::WaitPath(card, true, 300)) {
-                // The first codec probe can fail (-EIO) before I2C2 settles,
-                // and simple-card looks up both DAIs only once, at its probe.
-                // Probe the codec again, then the card, now that the codec's
-                // DAI is registered.
-                Rebind("/sys/bus/i2c/drivers/nau8822", "2-001a");
-                Rebind("/sys/bus/platform/drivers/asoc-simple-card", "sound");
-                if (!detail::WaitPath(card, true)) {
-                    throw IOException(card + " did not appear");
-                }
-            }
+        if (!detail::WaitPath(card, true)) {
+            throw IOException(card + " did not appear");
         }
     }
     catch (...) {
@@ -851,8 +822,7 @@ inline void Initialize(const std::string& port) {
     OpenCount()[port]++;
 }
 
-// Gives the I2S block's pins back, as they were before Initialize. I2C2 stays
-// up; call I2cController::UnInitialize on it separately.
+// Gives the I2S block's pins back, as they were before Initialize
 inline void UnInitialize(const std::string& port) {
     const auto& b = Get(port);
     std::lock_guard lock(Gate());
@@ -864,50 +834,12 @@ inline void UnInitialize(const std::string& port) {
     }
 }
 
-// The ALSA device that plays on the I2S block
+// The ALSA device that plays on the I2S block (converts any format to the block's)
 inline std::string GetPlaybackDeviceName(const std::string& port) { return std::string("plughw:") + Get(port).name + ",0"; }
 
-// The ALSA device that records from it (the same card and device: the NAU8822 is full duplex)
-inline std::string GetRecordingDeviceName(const std::string& port) { return std::string("plughw:") + Get(port).name + ",0"; }
+// The ALSA device that records from the I2S block
+inline std::string GetRecordingDeviceName(const std::string& port) { return std::string("plughw:") + Get(port).name + ",1"; }
 
-// The on-SoM NAU8822's controls: the headphone and speaker outputs, set
-// together from one volume, and the microphone's PGA
-inline constexpr const char* OutputControls[] = {"Headphone", "Speaker"};
-inline constexpr const char* MicrophoneControl = "PGA";
-
-// The block's sound card, which Initialize starts
-inline const char* Card(const std::string& port) {
-    const auto& b = Get(port);
-    struct stat st{};
-    if (stat((std::string("/proc/asound/") + b.name).c_str(), &st) != 0) {
-        throw InvalidOperationException(std::string(b.name) + " has no sound card: call SaiController::Initialize(" + b.name +
-                                        ") first");
-    }
-    return b.name;
-}
-
-// Sets the NAU8822's output volume (headphone and speaker), 0 to 100 %
-inline void SetVolume(const std::string& port, int percent) {
-    const char* card = Card(port);
-    if (percent < 0 || percent > 100) {
-        throw ArgumentOutOfRangeException("percent: 0 to 100");
-    }
-    for (const char* control : OutputControls) {
-        Core::detail::Check(endpoint_mixer_set_percent(card, control, 0, percent));
-    }
-}
-
-// The NAU8822's output volume, 0 to 100 %
-inline int GetVolume(const std::string& port) {
-    int percent = 0;
-    Core::detail::Check(endpoint_mixer_get_percent(Card(port), OutputControls[0], 0, &percent));
-    return percent;
-}
-
-// Sets the NAU8822's microphone gain (PGA), -12 to +35.25 dB in 0.75 dB steps
-inline void SetMicrophoneGainDb(const std::string& port, double decibels) {
-    Core::detail::Check(endpoint_mixer_set_decibels(Card(port), MicrophoneControl, 1, decibels));
-}
 }  // namespace Sai
 
 namespace GHIElectronics::Endpoint::Core::EPN256::Adc {

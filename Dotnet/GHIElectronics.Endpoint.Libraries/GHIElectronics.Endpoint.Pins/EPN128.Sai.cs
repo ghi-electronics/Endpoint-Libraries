@@ -18,15 +18,6 @@ namespace GHIElectronics.Endpoint.Pins {
 
             /// <summary>Not supported on EPN128 yet</summary>
             public static string GetRecordingDeviceName(string port) => throw new PlatformNotSupportedException(Reason);
-
-            /// <summary>Not supported on EPN128 yet</summary>
-            public static void SetVolume(string port, int percent) => throw new PlatformNotSupportedException(Reason);
-
-            /// <summary>Not supported on EPN128 yet</summary>
-            public static int GetVolume(string port) => throw new PlatformNotSupportedException(Reason);
-
-            /// <summary>Not supported on EPN128 yet</summary>
-            public static void SetMicrophoneGainDb(string port, double decibels) => throw new PlatformNotSupportedException(Reason);
         }
     }
 }

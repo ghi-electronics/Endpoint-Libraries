@@ -94,24 +94,6 @@ namespace GHIElectronics.Endpoint.Pins {
             /// <summary>The ALSA device that records from the SAI</summary>
             public static string GetRecordingDeviceName(string port) => $"plughw:{Get(port).Name},1";
 
-            /// <summary>
-            /// Not on EPM815: the SAI's codec is not part of the board. Set the
-            /// volume with the codec's own driver (for example ES8311Controller.Volume).
-            /// </summary>
-            public static void SetVolume(string port, int percent) => throw NoCodec(port);
-
-            /// <summary>Not on EPM815: read the volume from the codec's own driver.</summary>
-            public static int GetVolume(string port) => throw NoCodec(port);
-
-            /// <summary>
-            /// Not on EPM815: set the microphone gain with the codec's own driver
-            /// (for example ES8311Controller.SetMicrophoneGainDb or ES7210Controller.SetGainDb).
-            /// </summary>
-            public static void SetMicrophoneGainDb(string port, double decibels) => throw NoCodec(port);
-
-            private static NotSupportedException NoCodec(string port) =>
-                new($"{Get(port).Name} has no codec of its own: set volume and gain with the codec's driver (for example ES8311Controller)");
-
             private static Block Get(string port) =>
                 Array.Find(Blocks, b => b.Name == port)
                 ?? throw new ArgumentException($"There is no SAI \"{port}\": use EPM815.Sai.I2s2", nameof(port));

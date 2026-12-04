@@ -514,11 +514,11 @@ void Device::SetMute(bool capture, bool mute) {
     Check((capture ? alsa.set_capture_switch_all : alsa.set_playback_switch_all)(elem, mute ? 0 : 1), "Cannot set the mute switch");
 }
 
-// ---- One named mixer control of a card ("Headphone" on card "I2S0"), in the
-// card's own units. For the board's Sai class (SaiController.SetVolume...):
-// the board knows which of its codec's controls mean "volume". With no name:
-// the card's first control with a volume for that side, for SoundPlayback and
-// SoundRecording on a card the board knows nothing about (a USB one).
+// ---- One mixer control of a card, in the card's own units. With a name
+// ("Headphone"): that control, for a codec driven by the kernel, whose
+// controls the caller knows. With no name: the card's first control with a
+// volume for that side, for SoundPlayback and SoundRecording on a card the
+// board knows nothing about (a USB one).
 
 namespace {
 

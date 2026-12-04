@@ -68,9 +68,6 @@ namespace GHIElectronics.Endpoint.Core {
         public virtual void SaiUnInitialize(string port) => NotSupported("SAI");
         public virtual string SaiGetPlaybackDeviceName(string port) => NotSupported<string>("SAI");
         public virtual string SaiGetRecordingDeviceName(string port) => NotSupported<string>("SAI");
-        public virtual void SaiSetVolume(string port, int percent) => NotSupported("SAI");
-        public virtual int SaiGetVolume(string port) => NotSupported<int>("SAI");
-        public virtual void SaiSetMicrophoneGainDb(string port, double decibels) => NotSupported("SAI");
 
         // ---------- Peripheral info tables — safe empty defaults ----------
 

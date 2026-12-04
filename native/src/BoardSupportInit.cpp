@@ -130,9 +130,6 @@ struct EPM815BoardSupport : Stm32StyleGpio {
     void SaiUnInitialize(const std::string& port) override { EPM815::Sai::UnInitialize(port); }
     std::string SaiGetPlaybackDeviceName(const std::string& port) override  { return EPM815::Sai::GetPlaybackDeviceName(port); }
     std::string SaiGetRecordingDeviceName(const std::string& port) override { return EPM815::Sai::GetRecordingDeviceName(port); }
-    void SaiSetVolume(const std::string& port, int percent) override { EPM815::Sai::SetVolume(port, percent); }
-    int SaiGetVolume(const std::string& port) override { return EPM815::Sai::GetVolume(port); }
-    void SaiSetMicrophoneGainDb(const std::string& port, double decibels) override { EPM815::Sai::SetMicrophoneGainDb(port, decibels); }
 };
 
 struct EPN256BoardSupport : Stm32StyleGpio {
@@ -173,9 +170,6 @@ struct EPN256BoardSupport : Stm32StyleGpio {
     void SaiUnInitialize(const std::string& port) override { EPN256::Sai::UnInitialize(port); }
     std::string SaiGetPlaybackDeviceName(const std::string& port) override  { return EPN256::Sai::GetPlaybackDeviceName(port); }
     std::string SaiGetRecordingDeviceName(const std::string& port) override { return EPN256::Sai::GetRecordingDeviceName(port); }
-    void SaiSetVolume(const std::string& port, int percent) override { EPN256::Sai::SetVolume(port, percent); }
-    int SaiGetVolume(const std::string& port) override { return EPN256::Sai::GetVolume(port); }
-    void SaiSetMicrophoneGainDb(const std::string& port, double decibels) override { EPN256::Sai::SetMicrophoneGainDb(port, decibels); }
 };
 
 // EPN128 (Chili Pro): the same pay-for-use modprobe shape as EPN256, on the
@@ -218,9 +212,6 @@ struct EPN128BoardSupport : Stm32StyleGpio {
     void SaiUnInitialize(const std::string& port) override { EPN128::Sai::UnInitialize(port); }
     std::string SaiGetPlaybackDeviceName(const std::string& port) override  { return EPN128::Sai::GetPlaybackDeviceName(port); }
     std::string SaiGetRecordingDeviceName(const std::string& port) override { return EPN128::Sai::GetRecordingDeviceName(port); }
-    void SaiSetVolume(const std::string& port, int percent) override { EPN128::Sai::SetVolume(port, percent); }
-    int SaiGetVolume(const std::string& port) override { return EPN128::Sai::GetVolume(port); }
-    void SaiSetMicrophoneGainDb(const std::string& port, double decibels) override { EPN128::Sai::SetMicrophoneGainDb(port, decibels); }
 };
 
 // Pick + register the matching BoardSupport at libendpoint load. Runs once

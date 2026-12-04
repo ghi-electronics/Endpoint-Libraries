@@ -631,9 +631,6 @@ inline void Initialize(const std::string&) { throw NotSupportedException(Reason)
 inline void UnInitialize(const std::string&) {}
 inline std::string GetPlaybackDeviceName(const std::string&) { throw NotSupportedException(Reason); }
 inline std::string GetRecordingDeviceName(const std::string&) { throw NotSupportedException(Reason); }
-inline void SetVolume(const std::string&, int) { throw NotSupportedException(Reason); }
-inline int GetVolume(const std::string&) { throw NotSupportedException(Reason); }
-inline void SetMicrophoneGainDb(const std::string&, double) { throw NotSupportedException(Reason); }
 
 }  // namespace Sai
 

@@ -804,16 +804,19 @@ class EPN256:
             playback = SaiPlayback(EPN256.Sai.I2s0, sampleRate=48000, channels=2)
 
         Frame format set by the firmware: standard I2S, 16-bit samples,
-        stereo, MCLK = 256 x the sample rate, the MA35D1 is the clock master.
-        One DAI link, full duplex through the on-SoM NAU8822 codec (mono
-        microphone, stereo headphone), so playback and recording use the same
-        rate. The NAU8822 sits on I2C2 at 0x1A and is driven by the kernel's
-        codec driver: Initialize brings I2C2 up, and UnInitialize leaves it up
-        so other I2C2 devices keep working. Mirrors .NET's EPN256.Sai."""
+        stereo. The MA35D1 is the clock master and sends MCLK = 256 x the
+        sample rate (within 2 %). Playback and recording share the block's
+        clocks, so they use the same rate.
+
+        The board's NAU8822 codec (headphone, speaker and microphone, on I2C2
+        at 0x1A) is a chip of its own, not part of the MA35D1: set it up with
+        its driver, NAU8822Controller from GHIElectronics.Endpoint.Drivers.Nuvoton.NAU8822,
+        as an EPM815 program sets up its ES8311. Its volume and microphone
+        gain are there too. Mirrors .NET's EPN256.Sai."""
 
         I2s0 = "I2S0"
         """I2S0: PN15 (MCLK), PK13 (BCLK), PK12 (LRCK/WS), PK15 (DO, playback),
-        PK14 (DI, recording). Codec on I2C2 at 0x1A."""
+        PK14 (DI, recording). The board's NAU8822 codec is wired to it."""
 
         # One I2S block: its name (the simple-audio-card name, so the ALSA
         # card appears as /proc/asound/<name>) and its five pins (MCLK, BCLK,
@@ -823,39 +826,18 @@ class EPN256:
         }
         _mfp = 0x5
 
+        # The board has no udev: the card's drivers are loaded by name. The
+        # S/PDIF stubs stand in for a codec, so ALSA has a card.
+        _modules = ("ma35d1-i2s", "snd-soc-spdif-tx", "snd-soc-spdif-rx", "snd-soc-simple-card")
+
         _gate = threading.Lock()
         _open_count = {}
-        _i2c_taken = False
 
         @classmethod
         def _get(cls, port):
             if port not in cls._blocks:
                 raise ValueError(f'There is no I2S "{port}": use EPN256.Sai.I2s0')
             return cls._blocks[port]
-
-        @staticmethod
-        def _try_write_sysfs(path, value):
-            # One write(), errors ignored: unbinding a device that is not
-            # bound fails, and that is fine
-            try:
-                fd = os.open(path, os.O_WRONLY)
-            except OSError:
-                return
-            try:
-                os.write(fd, value.encode())
-            except OSError:
-                pass
-            finally:
-                os.close(fd)
-
-        @classmethod
-        def _rebind(cls, driver_path, device):
-            """Unbinds and binds the device again so its driver probes once more."""
-            if not os.path.isdir(driver_path):
-                return  # driver not loaded: nothing to rebind
-            cls._try_write_sysfs(f"{driver_path}/unbind", device)
-            time.sleep(0.02)
-            cls._try_write_sysfs(f"{driver_path}/bind", device)
 
         @classmethod
         def Initialize(cls, port):
@@ -865,31 +847,18 @@ class EPN256:
                 if cls._open_count.get(port, 0) > 0:
                     cls._open_count[port] += 1
                     return
-                # The NAU8822 lives on I2C2: bring the bus up once, and leave it up
-                if not cls._i2c_taken:
-                    EPN256.I2c.Initialize(EPN256.I2c.I2c2)
-                    cls._i2c_taken = True
+            # Firmware that drove the NAU8822 from the kernel has no stub
+            # codecs: its card would never appear
+            if not os.path.isdir("/proc/device-tree/i2s0-codec-out"):
+                raise InvalidOperationException(
+                    f"This firmware has no {port} for SaiController: update the board's firmware")
             _mux_pins([(pin, cls._mfp) for pin in pins])
             try:
-                # A card that is up may be in use (by this program or another):
-                # it is never unbound, which would pull it from under a running
-                # stream and crash the kernel
+                for module in cls._modules:
+                    _run("/sbin/modprobe", module)
                 card = f"/proc/asound/{port}"
-                if not os.path.isdir(card):
-                    # The codec first (so its DAI is registered before
-                    # simple-card looks it up), then the I2S driver and simple-audio-card
-                    _run("/sbin/modprobe", "snd-soc-nau8822")
-                    _run("/sbin/modprobe", "ma35d1-i2s")
-                    _run("/sbin/modprobe", "snd-soc-simple-card")
-                    if not _wait_path(card, is_dir=True, timeout_s=0.3):
-                        # The first codec probe can fail (-EIO) before I2C2
-                        # settles, and simple-card looks up both DAIs only once,
-                        # at its probe. Probe the codec again, then the card,
-                        # now that the codec's DAI is registered.
-                        cls._rebind("/sys/bus/i2c/drivers/nau8822", "2-001a")
-                        cls._rebind("/sys/bus/platform/drivers/asoc-simple-card", "sound")
-                        if not _wait_path(card, is_dir=True, timeout_s=1.0):
-                            raise OSError(f"{card} did not appear")
+                if not _wait_path(card, is_dir=True):
+                    raise OSError(f"{card} did not appear")
             except BaseException:
                 _unmux_pins(pins)
                 raise
@@ -898,8 +867,7 @@ class EPN256:
 
         @classmethod
         def UnInitialize(cls, port):
-            """Gives the I2S block's pins back, as they were before Initialize.
-            I2C2 stays up; call I2cController.UnInitialize on it separately."""
+            """Gives the I2S block's pins back, as they were before Initialize"""
             pins = cls._get(port)
             with cls._gate:
                 n = cls._open_count.get(port, 0)
@@ -913,50 +881,15 @@ class EPN256:
 
         @classmethod
         def GetPlaybackDeviceName(cls, port):
-            """The ALSA device that plays on the I2S block"""
+            """The ALSA device that plays on the I2S block (converts any format to the block's)"""
             cls._get(port)
             return f"plughw:{port},0"
 
         @classmethod
         def GetRecordingDeviceName(cls, port):
-            """The ALSA device that records from the I2S block (the same card and
-            device as playback: the NAU8822 is full duplex)"""
+            """The ALSA device that records from the I2S block"""
             cls._get(port)
-            return f"plughw:{port},0"
-
-        # The on-SoM NAU8822's controls: the headphone and speaker outputs, set
-        # together from one volume, and the microphone's PGA.
-        _output_controls = ("Headphone", "Speaker")
-        _microphone_control = "PGA"
-
-        @classmethod
-        def _card(cls, port):
-            cls._get(port)
-            if not os.path.isdir(f"/proc/asound/{port}"):
-                raise InvalidOperationException(
-                    f"{port} has no sound card: call SaiController.Initialize({port}) first")
-            return port.encode()
-
-        @classmethod
-        def SetVolume(cls, port, percent):
-            """Sets the NAU8822's output volume (headphone and speaker), 0 to 100 %."""
-            card = cls._card(port)
-            if not 0 <= percent <= 100:
-                raise ArgumentOutOfRangeException(f"percent: 0 to 100 (got {percent})")
-            for control in cls._output_controls:
-                native.mixer_set_percent(card, control.encode(), 0, int(percent))
-
-        @classmethod
-        def GetVolume(cls, port):
-            """The NAU8822's output volume, 0 to 100 %."""
-            percent = native.out_int()
-            native.mixer_get_percent(cls._card(port), cls._output_controls[0].encode(), 0, native.ref(percent))
-            return percent.value
-
-        @classmethod
-        def SetMicrophoneGainDb(cls, port, decibels):
-            """Sets the NAU8822's microphone gain (PGA), -12 to +35.25 dB in 0.75 dB steps."""
-            native.mixer_set_decibels(cls._card(port), cls._microphone_control.encode(), 1, float(decibels))
+            return f"plughw:{port},1"
 
     class StorageController:
         """Storage controller name strings, for

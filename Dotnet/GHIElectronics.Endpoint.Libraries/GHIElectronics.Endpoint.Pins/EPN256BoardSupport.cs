@@ -57,9 +57,6 @@ namespace GHIElectronics.Endpoint.Pins {
         public void SaiUnInitialize(string port) => EPN256.Sai.UnInitialize(port);
         public string SaiGetPlaybackDeviceName(string port) => EPN256.Sai.GetPlaybackDeviceName(port);
         public string SaiGetRecordingDeviceName(string port) => EPN256.Sai.GetRecordingDeviceName(port);
-        public void SaiSetVolume(string port, int percent) => EPN256.Sai.SetVolume(port, percent);
-        public int SaiGetVolume(string port) => EPN256.Sai.GetVolume(port);
-        public void SaiSetMicrophoneGainDb(string port, double decibels) => EPN256.Sai.SetMicrophoneGainDb(port, decibels);
 
         public AnalogInput[] AdcInputs => EPN256.Adc.Inputs;
         public AnalogInput? AdcFind(int pin) => EPN256.Adc.Find(pin);
