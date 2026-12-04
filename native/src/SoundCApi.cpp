@@ -180,3 +180,12 @@ ENDPOINT_API int endpoint_mixer_set_percent(const char* card, const char* contro
 ENDPOINT_API int endpoint_mixer_set_decibels(const char* card, const char* control, int capture, double db) {
     return Call([&] { Sound::SetControlDecibels(Text(card), Text(control), capture != 0, db); });
 }
+
+// A sound card's own volume, in % (SoundPlayback.Volume, SoundRecording.Volume)
+ENDPOINT_API int endpoint_soundcard_get_volume(const char* device, int capture, int* percent) {
+    return Call([&] { *percent = Sound::GetDeviceVolume(Text(device), capture != 0); });
+}
+
+ENDPOINT_API int endpoint_soundcard_set_volume(const char* device, int capture, int percent) {
+    return Call([&] { Sound::SetDeviceVolume(Text(device), capture != 0, percent); });
+}

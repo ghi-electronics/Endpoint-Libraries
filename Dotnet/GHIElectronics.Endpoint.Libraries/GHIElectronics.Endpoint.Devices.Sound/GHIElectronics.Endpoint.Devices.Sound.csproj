@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="..\Endpoint.Libraries.props" />
+
+  <PropertyGroup>
+    <PackageId>GHIElectronics.Endpoint.Devices.Sound</PackageId>
+    <Description>Live audio on any Endpoint sound card, USB ones included: SoundPlayback and SoundRecording stream 16-bit samples with low latency (for example speech recognition from a microphone, or speech as it arrives), with a playback position for syncing pictures to the sound. The same classes as Python's and C++'s. WAV and MP3 files play with .NET IoT's SoundDevice.</Description>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Core carries libendpoint.so (runtimes/linux-*/native), whose engine these classes use -->
+    <ProjectReference Include="..\GHIElectronics.Endpoint.Core\GHIElectronics.Endpoint.Core.csproj" />
+  </ItemGroup>
+
+</Project>

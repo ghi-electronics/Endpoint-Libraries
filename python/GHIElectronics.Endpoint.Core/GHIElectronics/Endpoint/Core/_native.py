@@ -218,6 +218,12 @@ _FUNCTIONS = {
     "sairecording_stop": [_handle],
     "sairecording_read": [_handle, _buffer, _int],
     "sairecording_state": [_handle, _out_int, _out_int],
+    # SoundPlayback / SoundRecording (Devices.Sound): any sound card; every other
+    # call is the saiplayback_* / sairecording_* one with this handle
+    "soundplayback_create": [_text, _int, _int, _double, _double, _out_handle, _out_double],
+    "soundrecording_create": [_text, _int, _int, _double, _out_handle, _out_double],
+    "soundcard_get_volume": [_text, _int, _out_int],
+    "soundcard_set_volume": [_text, _int, _int],
     "camera_open": [_text, CameraFrameCallback, UnpluggedCallback, ctypes.c_void_p, _out_handle],
     "camera_close": [_handle],
     "camera_info": [_handle, _buffer, _int, _out_int, _out_int],

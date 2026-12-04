@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace GHIElectronics.Endpoint.Core.Internal {
     /// <summary>
     /// libendpoint, the board's library that .NET, Python and C++ share for the
-    /// features with real logic (storage, USB host). It comes in this package
+    /// features with real logic (storage, USB host, live sound). It comes in this package
     /// (runtimes/linux-arm/native). Every function returns 0, or the kind of
     /// error: <see cref="Check"/> throws the matching .NET exception.
     /// </summary>
@@ -41,6 +41,68 @@ namespace GHIElectronics.Endpoint.Core.Internal {
 
         [LibraryImport(Library, EntryPoint = "endpoint_mixer_set_decibels", StringMarshalling = StringMarshalling.Utf8)]
         public static partial int MixerSetDecibels(string card, string control, int capture, double decibels);
+
+        // Live audio on any sound card (SoundPlayback, SoundRecording): created by name, then the
+        // same calls as the native SaiPlayback / SaiRecording (one engine for .NET, Python and C++)
+        [LibraryImport(Library, EntryPoint = "endpoint_soundplayback_create", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int SoundPlaybackCreate(string device, int sampleRate, int channels, double queueSeconds, double latencySeconds,
+                                                      out nint playback, out double actualLatency);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_saiplayback_dispose")]
+        public static partial int SoundPlaybackDispose(nint playback);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_saiplayback_start")]
+        public static partial int SoundPlaybackStart(nint playback);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_saiplayback_stop")]
+        public static partial int SoundPlaybackStop(nint playback);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_saiplayback_write")]
+        public static partial int SoundPlaybackWrite(nint playback, short* samples, int count, out long position);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_saiplayback_clear")]
+        public static partial int SoundPlaybackClear(nint playback);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_saiplayback_position")]
+        public static partial int SoundPlaybackPosition(nint playback, out long position);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_saiplayback_end_position")]
+        public static partial int SoundPlaybackEndPosition(nint playback, out long position);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_saiplayback_pending")]
+        public static partial int SoundPlaybackPending(nint playback, out double seconds);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_saiplayback_wait_until_played")]
+        public static partial int SoundPlaybackWaitUntilPlayed(nint playback, double timeoutSeconds, out int played);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_saiplayback_state")]
+        public static partial int SoundPlaybackState(nint playback, out int running, out int underruns);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_soundrecording_create", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int SoundRecordingCreate(string device, int sampleRate, int channels, double latencySeconds,
+                                                       out nint recording, out double actualLatency);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_sairecording_dispose")]
+        public static partial int SoundRecordingDispose(nint recording);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_sairecording_start")]
+        public static partial int SoundRecordingStart(nint recording);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_sairecording_stop")]
+        public static partial int SoundRecordingStop(nint recording);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_sairecording_read")]
+        public static partial int SoundRecordingRead(nint recording, short* samples, int count);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_sairecording_state")]
+        public static partial int SoundRecordingState(nint recording, out int running, out int overruns);
+
+        // A sound card's own volume in % (SoundPlayback.Volume, SoundRecording.Volume); capture 1 = recording
+        [LibraryImport(Library, EntryPoint = "endpoint_soundcard_get_volume", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int SoundCardGetVolume(string device, int capture, out int percent);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_soundcard_set_volume", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int SoundCardSetVolume(string device, int capture, int percent);
 
         [LibraryImport(Library, EntryPoint = "endpoint_storage_create", StringMarshalling = StringMarshalling.Utf8)]
         public static partial int StorageCreate(string name, delegate* unmanaged<nint, nint, int, byte*, void> callback,

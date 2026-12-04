@@ -516,22 +516,45 @@ void Device::SetMute(bool capture, bool mute) {
 
 // ---- One named mixer control of a card ("Headphone" on card "I2S0"), in the
 // card's own units. For the board's Sai class (SaiController.SetVolume...):
-// the board knows which of its codec's controls mean "volume".
+// the board knows which of its codec's controls mean "volume". With no name:
+// the card's first control with a volume for that side, for SoundPlayback and
+// SoundRecording on a card the board knows nothing about (a USB one).
 
 namespace {
 
 // The card's mixer and the control in it, for one call; closed when done
 class NamedControl {
 public:
-    NamedControl(const std::string& card, const std::string& control, bool capture) : alsa(Library()) {
+    NamedControl(const std::string& card, const std::string& control, bool capture)
+        : NamedControl("hw:" + card, card, control, capture,
+                       "There is no sound card \"" + card + "\": initialize it first (SaiController.Initialize)") {}
+
+    // mixerName: as ALSA opens it ("hw:I2S0", "hw:0"); card: for messages
+    NamedControl(const std::string& mixerName, const std::string& card, const std::string& control, bool capture,
+                 const std::string& noCard)
+        : alsa(Library()) {
         Check(alsa.mixer_open(&mixer, 0), "Cannot open a mixer");
-        std::string name = "hw:" + card;
-        int result = alsa.mixer_attach(mixer, name.c_str());
+        int result = alsa.mixer_attach(mixer, mixerName.c_str());
         if (result >= 0) result = alsa.mixer_selem_register(mixer, nullptr, nullptr);
         if (result >= 0) result = alsa.mixer_load(mixer);
         if (result < 0) {
             alsa.mixer_close(mixer);
-            ThrowInvalidOperation("There is no sound card \"" + card + "\": initialize it first (SaiController.Initialize)");
+            ThrowInvalidOperation(noCard);
+        }
+        if (control.empty()) {
+            for (void* e = alsa.mixer_first_elem(mixer); e != nullptr; e = alsa.mixer_elem_next(e)) {
+                if (capture ? alsa.has_capture_volume(e) : alsa.has_playback_volume(e)) {
+                    elem = e;
+                    break;
+                }
+            }
+            if (elem == nullptr) {
+                alsa.mixer_close(mixer);
+                ThrowNotSupported("The sound card \"" + card + "\" has no " + (capture ? "recording" : "playback") +
+                                  " volume");
+            }
+            this->capture = capture;
+            return;
         }
         void* id = nullptr;
         if (alsa.selem_id_malloc(&id) < 0) {
@@ -607,6 +630,25 @@ void SetControlPercent(const std::string& card, const std::string& control, bool
 
 void SetControlDecibels(const std::string& card, const std::string& control, bool capture, double db) {
     NamedControl(card, control, capture).SetDecibels(db);
+}
+
+namespace {
+NamedControl DeviceControl(const std::string& device, bool capture) {
+    if (device.empty()) {
+        ThrowArgument("The sound card's name is empty");
+    }
+    std::string name = MixerName(device);
+    return NamedControl(name, device, "", capture,
+                        "\"" + device + "\" is not a sound card on this board (unplugged, or not the name UsbHostController gave)");
+}
+}  // namespace
+
+int GetDeviceVolume(const std::string& device, bool capture) {
+    return DeviceControl(device, capture).GetPercent();
+}
+
+void SetDeviceVolume(const std::string& device, bool capture, int percent) {
+    DeviceControl(device, capture).SetPercent(percent);
 }
 // ---- Mp3Decoder
 

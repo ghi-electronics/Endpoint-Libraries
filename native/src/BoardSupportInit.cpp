@@ -178,9 +178,8 @@ struct EPN256BoardSupport : Stm32StyleGpio {
     void SaiSetMicrophoneGainDb(const std::string& port, double decibels) override { EPN256::Sai::SetMicrophoneGainDb(port, decibels); }
 };
 
-// EPN128 (Chili Pro): no SPI / PWM bonded out — inherit UnknownBoardSupport's
-// throwing defaults for those. I2C / CAN / SerialPort are the same pay-for-use
-// modprobe shape as EPN256.
+// EPN128 (Chili Pro): the same pay-for-use modprobe shape as EPN256, on the
+// pins the Chili Pro brings out.
 struct EPN128BoardSupport : Stm32StyleGpio {
     const std::string& Name() const override {
         static const std::string n = "EPN128";
@@ -190,6 +189,14 @@ struct EPN128BoardSupport : Stm32StyleGpio {
     void I2cInitialize(int bus, int frequency) override { EPN128::I2c::Initialize(bus, frequency); }
     void I2cUnInitialize(int bus) override              { EPN128::I2c::UnInitialize(bus); }
     int  I2cGetFrequency(int bus) override              { return EPN128::I2c::GetFrequency(bus); }
+
+    void SpiInitialize(int bus, int /*bufferSize*/) override { EPN128::Spi::Initialize(bus); }
+    void SpiUnInitialize(int bus) override                   { EPN128::Spi::UnInitialize(bus); }
+
+    void PwmInitialize(int pin) override    { EPN128::Pwm::Initialize(pin); }
+    void PwmUnInitialize(int pin) override  { EPN128::Pwm::UnInitialize(pin); }
+    int  PwmGetChipId(int pin) override     { return EPN128::Pwm::GetChipId(pin); }
+    int  PwmGetChannelId(int pin) override  { return EPN128::Pwm::GetChannelId(pin); }
 
     void CanInitialize(const std::string& port, int bitrate) override { EPN128::Can::Initialize(port, bitrate); }
     void CanUnInitialize(const std::string& port) override            { EPN128::Can::UnInitialize(port); }

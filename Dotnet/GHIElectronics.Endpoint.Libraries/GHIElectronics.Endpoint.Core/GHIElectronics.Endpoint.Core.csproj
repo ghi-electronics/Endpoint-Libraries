@@ -30,6 +30,7 @@
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.UsbHost" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Usb" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Rtc" />
+    <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Sound" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Can" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Network" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Drawing" />

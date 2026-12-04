@@ -73,6 +73,11 @@ int GetControlPercent(const std::string& card, const std::string& control, bool 
 void SetControlPercent(const std::string& card, const std::string& control, bool capture, int percent);
 void SetControlDecibels(const std::string& card, const std::string& control, bool capture, double db);
 
+// A sound card's own volume ("hw:0" from UsbHostController), 0 to 100 % of its
+// first control with a volume for that side. For SoundPlayback and SoundRecording.
+int GetDeviceVolume(const std::string& device, bool capture);
+void SetDeviceVolume(const std::string& device, bool capture, int percent);
+
 // MP3 to 16-bit samples (interleaved), for .NET's PlayMp3
 class Mp3Decoder {
 public:

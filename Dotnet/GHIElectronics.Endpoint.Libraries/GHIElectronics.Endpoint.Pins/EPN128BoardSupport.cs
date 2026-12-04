@@ -3,10 +3,9 @@ using GHIElectronics.Endpoint.Core.Internal;
 
 namespace GHIElectronics.Endpoint.Pins {
     /// <summary>
-    /// Wires the EPN128 (Chili Pro) board into Core. EPN128 does not bond
-    /// out SPI or EPWM pins, so those paths throw
-    /// <see cref="PlatformNotSupportedException"/>. Registered at assembly
-    /// load via <see cref="ModuleInit"/>.
+    /// Wires the EPN128 (Chili Pro) board into Core. Core's chip-neutral
+    /// controllers dispatch through <see cref="BoardSupport.Current"/>; this
+    /// class is what they call. Registered at assembly load via <see cref="ModuleInit"/>.
     /// </summary>
     internal sealed class EPN128BoardSupport : IBoardSupport {
         public string Name => "EPN128";
@@ -38,17 +37,13 @@ namespace GHIElectronics.Endpoint.Pins {
         public void I2cUnInitialize(int bus) => EPN128.I2c.UnInitialize(bus);
         public int I2cGetFrequency(int bus) => EPN128.I2c.GetFrequency(bus);
 
-        public void SpiInitialize(int bus, int bufferSize) =>
-            throw new PlatformNotSupportedException("EPN128 (MA35D0 Chili Pro) does not bond out SPI pins.");
-        public void SpiUnInitialize(int bus) { /* no-op: never initialized */ }
+        public void SpiInitialize(int bus, int bufferSize) => EPN128.Spi.Initialize(bus);
+        public void SpiUnInitialize(int bus) => EPN128.Spi.UnInitialize(bus);
 
-        public void PwmInitialize(int pin) =>
-            throw new PlatformNotSupportedException("EPN128 (MA35D0 Chili Pro) does not bond out EPWM pins.");
-        public void PwmUnInitialize(int pin) { /* no-op: never initialized */ }
-        public int PwmGetChipId(int pin) =>
-            throw new PlatformNotSupportedException("EPN128 (MA35D0 Chili Pro) does not bond out EPWM pins.");
-        public int PwmGetChannelId(int pin) =>
-            throw new PlatformNotSupportedException("EPN128 (MA35D0 Chili Pro) does not bond out EPWM pins.");
+        public void PwmInitialize(int pin) => EPN128.Pwm.Initialize(pin);
+        public void PwmUnInitialize(int pin) => EPN128.Pwm.UnInitialize(pin);
+        public int PwmGetChipId(int pin) => EPN128.Pwm.GetChipId(pin);
+        public int PwmGetChannelId(int pin) => EPN128.Pwm.GetChannelId(pin);
 
         public void CanInitialize(string port, int bitrate) => EPN128.Can.Initialize(port, bitrate);
         public void CanUnInitialize(string port) => EPN128.Can.UnInitialize(port);

@@ -207,6 +207,18 @@ int endpoint_sairecording_start(void* recording);
 int endpoint_sairecording_stop(void* recording);
 int endpoint_sairecording_read(void* recording, int16_t* samples, int count);
 int endpoint_sairecording_state(void* recording, int* running, int* overruns);
+
+// SoundPlayback and SoundRecording: live audio on any sound card, such as a USB
+// one ("hw:1" from UsbHostController). The same engine as SaiPlayback and
+// SaiRecording without the SAI's clocks keeper: every other call is the
+// endpoint_saiplayback_* / endpoint_sairecording_* one, with this handle.
+int endpoint_soundplayback_create(const char* device, int sampleRate, int channels, double queueSeconds,
+                                  double latencySeconds, void** playback, double* actualLatency);
+int endpoint_soundrecording_create(const char* device, int sampleRate, int channels, double latencySeconds,
+                                   void** recording, double* actualLatency);
+// The card's own volume, 0 to 100 % of its first volume control for that side
+int endpoint_soundcard_get_volume(const char* device, int capture, int* percent);
+int endpoint_soundcard_set_volume(const char* device, int capture, int percent);
 int endpoint_mp3_open(const char* path, const uint8_t* data, int length, void** decoder, int* sampleRate, int* channels,
                       int64_t* samples);
 int endpoint_mp3_read(void* decoder, int16_t* samples, int count, int* got);

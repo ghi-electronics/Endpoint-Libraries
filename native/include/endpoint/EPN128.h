@@ -2,9 +2,11 @@
 // .NET's GHIElectronics.Endpoint.Core.EPN128 and Python's EPN128 class so
 // sample code reads the same shape in every language. MA35D0 and MA35D1
 // share the same pinctrl layout; EPN128 is the subset bonded on Chili Pro
-// (I2C4/I2C5, four CAN buses, five user UARTs, two ADC channels).
+// (I2C4/I2C5, SPI2, nine PWM pins on EPWM0/EPWM1, four CAN buses, five user
+// UARTs, two ADC channels).
 //
-// Pay-for-use rule: the kernel drivers (i2c-ma35d1, m_can_platform) are
+// Pay-for-use rule: the kernel drivers (i2c-ma35d1, spi-ma35d1-spi + spidev,
+// pwm-ma35d1, m_can_platform) are
 // built as modules; nothing probes at boot. The device tree also strips
 // pinctrl-0 from every peripheral node, so the kernel never muxes a pin.
 // Initialize modprobes the driver and selects the peripheral's pins
@@ -219,6 +221,209 @@ inline int GetFrequency(int bus) {
 }
 
 }  // namespace I2c
+
+namespace GHIElectronics::Endpoint::Core::EPN128::Spi {
+
+// The SPI bus on the Chili Pro headers. Mirrors .NET's EPN128.Spi.
+//
+//   SpiController::Initialize(EPN128::Spi::Spi2);   // then /dev/spidev2.0
+inline constexpr int Spi2 = 2;  // PG8 (SS0), PG9 (CLK), PG10 (MOSI), PK4 (MISO)
+
+inline std::mutex& Gate() { static std::mutex g; return g; }
+inline std::map<int, int>& OpenCount() { static std::map<int, int> m; return m; }
+inline bool& ModuleLoaded() { static bool b = false; return b; }
+
+inline void Validate(int bus) {
+    if (bus != Spi2)
+        throw std::out_of_range("The SPI bus on EPN128 is EPN128::Spi::Spi2");
+}
+
+// All four pins are MFP 0x5 (ma35d1-pinfunc.h; the MA35D0 uses the same functions).
+inline constexpr int Mfp = 0x5;
+
+inline std::array<int, 4> PinsOf(int /*bus*/) {
+    using P = EPN128::Gpio::Pin;
+    return {P::PG8, P::PG9, P::PG10, P::PK4};
+}
+
+inline void Initialize(int bus) {
+    Validate(bus);
+    bool first;
+    {
+        std::lock_guard lock(Gate());
+        if (!ModuleLoaded()) {
+            detail::RunChecked("/sbin/modprobe", {"spi-ma35d1-spi"});
+            detail::RunChecked("/sbin/modprobe", {"spidev"});
+            ModuleLoaded() = true;
+        }
+        first = OpenCount()[bus]++ == 0;
+    }
+    char dev[32];
+    std::snprintf(dev, sizeof dev, "/dev/spidev%d.0", bus);
+    if (!detail::WaitPath(dev, false)) {
+        throw std::runtime_error(std::string("spi-ma35d1 loaded but ") + dev +
+                                 " did not appear within 1 s: update the board's firmware");
+    }
+    if (first) {
+        auto p = PinsOf(bus);
+        detail::MuxPins({{p[0], Mfp}, {p[1], Mfp}, {p[2], Mfp}, {p[3], Mfp}});
+    }
+}
+
+inline void UnInitialize(int bus) {
+    Validate(bus);
+    std::lock_guard lock(Gate());
+    auto& counts = OpenCount();
+    auto it = counts.find(bus);
+    if (it == counts.end() || it->second <= 0) return;
+    if (--it->second == 0) {
+        counts.erase(it);
+        auto p = PinsOf(bus);
+        detail::UnmuxPins({p[0], p[1], p[2], p[3]});
+    }
+    if (counts.empty() && ModuleLoaded()) {
+        detail::TryRun("/sbin/rmmod", {"spidev"});
+        detail::TryRun("/sbin/rmmod", {"spi-ma35d1-spi"});
+        ModuleLoaded() = false;
+    }
+}
+
+}  // namespace Spi
+
+namespace GHIElectronics::Endpoint::Core::EPN128::Pwm {
+
+// PWM pins on the Chili Pro headers, for Devices::Pwm::PwmChannel. Each EPWM
+// controller has six channels; channel pairs (0/1, 2/3, 4/5) share one clock
+// prescaler. Pay-for-use: initializing one pin claims only that pin.
+// Mirrors .NET's EPN128.Pwm.
+//
+//   EPN128::Pwm::Initialize(EPN128::Pwm::Pin::PD8);
+//   int chip    = EPN128::Pwm::GetChipId(EPN128::Pwm::Pin::PD8);
+//   int channel = EPN128::Pwm::GetChannelId(EPN128::Pwm::Pin::PD8);
+struct Pin {
+    static constexpr int PG0  = 96;   // EPWM0 channel 0
+    static constexpr int PD8  = 56;   // EPWM0 channel 2
+    static constexpr int PD9  = 57;   // EPWM0 channel 3
+    static constexpr int PD10 = 58;   // EPWM0 channel 4
+    static constexpr int PD11 = 59;   // EPWM0 channel 5
+    static constexpr int PG6  = 102;  // EPWM1 channel 2
+    static constexpr int PG7  = 103;  // EPWM1 channel 3
+    static constexpr int PG8  = 104;  // EPWM1 channel 4
+    static constexpr int PG9  = 105;  // EPWM1 channel 5
+};
+
+// The EPWM controllers' device tree nodes (ma35d05k.dtsi).
+inline std::array<const char*, 2> PlatformDevices() {
+    return {"40580000.epwm0", "40590000.epwm1"};
+}
+
+inline std::mutex& Gate() { static std::mutex g; return g; }
+inline std::map<int, int>& OpenCount() { static std::map<int, int> m; return m; }
+inline bool& ModuleLoaded() { static bool b = false; return b; }
+
+// Pin -> (controller 0..1, channel 0..5, MFP), from ma35d1-pinfunc.h: the
+// EPWM0 pins on port D use 0x8, the rest 0x1. Same table as .NET's EPN128.Pwm.
+inline bool LookupOutput(int pin, int& controller, int& channel, int& mfp) {
+    mfp = 0x1;
+    switch (pin) {
+        case Pin::PG0:  controller = 0; channel = 0; return true;
+        case Pin::PD8:  controller = 0; channel = 2; mfp = 0x8; return true;
+        case Pin::PD9:  controller = 0; channel = 3; mfp = 0x8; return true;
+        case Pin::PD10: controller = 0; channel = 4; mfp = 0x8; return true;
+        case Pin::PD11: controller = 0; channel = 5; mfp = 0x8; return true;
+        case Pin::PG6:  controller = 1; channel = 2; return true;
+        case Pin::PG7:  controller = 1; channel = 3; return true;
+        case Pin::PG8:  controller = 1; channel = 4; return true;
+        case Pin::PG9:  controller = 1; channel = 5; return true;
+        default: return false;
+    }
+}
+
+inline void ValidatePin(int pin, int& controller, int& channel, int& mfp) {
+    if (!LookupOutput(pin, controller, channel, mfp))
+        throw std::out_of_range(std::string("Pin ") + std::to_string(pin) + " has no PWM on EPN128");
+}
+
+inline bool TryGetChipId(int controller, int& chipId) {
+    DIR* dir = opendir("/sys/class/pwm");
+    if (!dir) return false;
+    std::string expected = PlatformDevices()[controller];
+    while (auto* ent = readdir(dir)) {
+        if (ent->d_name[0] == '.') continue;
+        std::string chipName = ent->d_name;
+        std::string ofName = detail::ReadTrim(std::string("/sys/class/pwm/") +
+                                              chipName + "/device/of_node/name");
+        if (!ofName.empty() && EPN256::detail::EndsWithDotName(expected, ofName) &&
+            chipName.rfind("pwmchip", 0) == 0) {
+            try {
+                chipId = std::stoi(chipName.substr(std::strlen("pwmchip")));
+                closedir(dir);
+                return true;
+            } catch (...) {}
+        }
+    }
+    closedir(dir);
+    return false;
+}
+
+inline void Initialize(int pin) {
+    int controller, channel, mfp;
+    ValidatePin(pin, controller, channel, mfp);
+    bool first;
+    {
+        std::lock_guard lock(Gate());
+        if (!ModuleLoaded()) {
+            detail::RunChecked("/sbin/modprobe", {"pwm-ma35d1"});
+            ModuleLoaded() = true;
+        }
+        first = OpenCount()[pin]++ == 0;
+    }
+    for (int i = 0; i < 50; i++) {
+        int chip;
+        if (TryGetChipId(controller, chip)) {
+            if (first) detail::MuxPin(pin, mfp);
+            return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    throw std::runtime_error(std::string("EPWM") + std::to_string(controller) +
+                             " is not enabled in this firmware: update the board's firmware");
+}
+
+inline void UnInitialize(int pin) {
+    int controller, channel, mfp;
+    ValidatePin(pin, controller, channel, mfp);
+    std::lock_guard lock(Gate());
+    auto& counts = OpenCount();
+    auto it = counts.find(pin);
+    if (it == counts.end() || it->second <= 0) return;
+    if (--it->second == 0) {
+        counts.erase(it);
+        detail::UnmuxPin(pin);
+    }
+    if (counts.empty() && ModuleLoaded()) {
+        detail::TryRun("/sbin/rmmod", {"pwm-ma35d1"});
+        ModuleLoaded() = false;
+    }
+}
+
+inline int GetChipId(int pin) {
+    int controller, channel, mfp;
+    ValidatePin(pin, controller, channel, mfp);
+    int chip;
+    if (!TryGetChipId(controller, chip))
+        throw std::runtime_error(std::string("EPWM") + std::to_string(controller) +
+                                 " is not enabled in this firmware; call Initialize first.");
+    return chip;
+}
+
+inline int GetChannelId(int pin) {
+    int controller, channel, mfp;
+    ValidatePin(pin, controller, channel, mfp);
+    return channel;
+}
+
+}  // namespace Pwm
 
 namespace GHIElectronics::Endpoint::Core::EPN128::Can {
 

@@ -85,22 +85,37 @@ const Alsa& Library() {
     ThrowIO(what + ": " + (reason != nullptr ? reason : "error " + std::to_string(error)));
 }
 
+// The class name users see in messages: SaiPlayback, SoundRecording, ...
+std::string ClassName(Kind kind, bool playback) {
+    return std::string(kind == Kind::Sai ? "Sai" : "Sound") + (playback ? "Playback" : "Recording");
+}
+
+// The ALSA name to open. A sound card's "hw:1" is the card as it is, which may
+// not take the rate or channels asked for; "plughw:1" converts what it needs to
+// (the same rule as SoundDevice, Sound.cpp).
+std::string PcmName(Kind kind, const std::string& device) {
+    return kind == Kind::Sound && device.rfind("hw:", 0) == 0 ? "plug" + device : device;
+}
+
 // Opens device for 16-bit interleaved samples. Explains the usual mistakes
-// (SAI not initialized, device in use).
-void* OpenPcm(const std::string& port, const std::string& device, int stream, int sampleRate, int channels,
+// (SAI not initialized, sound card unplugged, device in use).
+void* OpenPcm(Kind kind, const std::string& port, const std::string& device, int stream, int sampleRate, int channels,
               double latencySeconds) {
     const Alsa& alsa = Library();
     bool playback = stream == StreamPlayback;
     std::string direction = playback ? "playback" : "recording";
     void* pcm = nullptr;
-    int r = alsa.pcm_open(&pcm, device.c_str(), stream, 0);
+    int r = alsa.pcm_open(&pcm, PcmName(kind, device).c_str(), stream, 0);
     if (r < 0) {
         if (r == -ENOENT || r == -ENODEV) {
-            ThrowInvalidOperation(port + " has no sound card: call SaiController.Initialize(" + port + ") first");
+            if (kind == Kind::Sai) {
+                ThrowInvalidOperation(port + " has no sound card: call SaiController.Initialize(" + port + ") first");
+            }
+            ThrowInvalidOperation(port + " is not a sound card on this board (unplugged, or not the name UsbHostController gave)");
         }
         if (r == -EBUSY) {
-            ThrowInvalidOperation(port + " " + direction + " is in use by another program (or another Sai" +
-                                  (playback ? "Playback" : "Recording") + ")");
+            ThrowInvalidOperation(port + " " + direction + " is in use by another program (or another " +
+                                  ClassName(kind, playback) + ")");
         }
         ThrowAlsa("Cannot open " + port + " " + direction, r);
     }
@@ -256,8 +271,8 @@ void RecordingStopped(const std::string& port) {
 // ---------------------------------------------------------------- Playback
 
 Playback::Playback(const std::string& port, const std::string& device, int sampleRate, int channels, double queueSeconds,
-                   double latencySeconds, bool keeper)
-    : port(port), sampleRate(sampleRate), channels(channels), keeper(keeper) {
+                   double latencySeconds, bool keeper, Kind kind)
+    : port(port), sampleRate(sampleRate), channels(channels), keeper(keeper), kind(kind) {
     CheckArguments(sampleRate, channels);
     if (!keeper && (queueSeconds < 0.01 || queueSeconds > 600)) {
         ThrowArgumentOutOfRange("queueLength: 10 ms to 10 minutes");
@@ -265,14 +280,16 @@ Playback::Playback(const std::string& port, const std::string& device, int sampl
     queueLength = keeper ? 0 : queueSeconds;
     queue.resize(keeper ? 0 : static_cast<size_t>(static_cast<int64_t>(queueSeconds * sampleRate) * channels));
 
-    if (!keeper) {
+    // Only an SAI shares its clocks between playback and recording
+    bool clocks = !keeper && kind == Kind::Sai;
+    if (clocks) {
         Clocks::PlaybackOpening(port, sampleRate);
     }
     try {
-        pcm = OpenPcm(port, device, StreamPlayback, sampleRate, channels, latencySeconds);
+        pcm = OpenPcm(kind, port, device, StreamPlayback, sampleRate, channels, latencySeconds);
     }
     catch (...) {
-        if (!keeper) {
+        if (clocks) {
             Clocks::PlaybackClosed(port, nullptr);  // a running recording gets its clocks back
         }
         throw;
@@ -284,7 +301,7 @@ Playback::Playback(const std::string& port, const std::string& device, int sampl
     }
     periodFrames = static_cast<int>(period);
     latency = static_cast<double>(bufferFrames) / sampleRate;
-    if (!keeper) {
+    if (clocks) {
         Clocks::PlaybackOpened(port, this);
     }
 }
@@ -299,7 +316,7 @@ Playback::~Playback() {
 
 void Playback::ThrowIfDisposed() const {
     if (disposed) {
-        ThrowDisposed("SaiPlayback");
+        ThrowDisposed(ClassName(kind, true).c_str());
     }
 }
 
@@ -500,7 +517,7 @@ void Playback::Dispose() {
         Library().pcm_close(pcm);
         pcm = nullptr;
     }
-    if (!keeper) {
+    if (!keeper && kind == Kind::Sai) {
         Clocks::PlaybackClosed(port, this);
     }
 }
@@ -508,10 +525,10 @@ void Playback::Dispose() {
 // ---------------------------------------------------------------- Recording
 
 Recording::Recording(const std::string& port, const std::string& device, const std::string& playbackDevice, int sampleRate,
-                     int channels, double latencySeconds)
-    : port(port), playbackDevice(playbackDevice), sampleRate(sampleRate), channels(channels) {
+                     int channels, double latencySeconds, Kind kind)
+    : port(port), playbackDevice(playbackDevice), sampleRate(sampleRate), channels(channels), kind(kind) {
     CheckArguments(sampleRate, channels);
-    pcm = OpenPcm(port, device, StreamCapture, sampleRate, channels, latencySeconds);
+    pcm = OpenPcm(kind, port, device, StreamCapture, sampleRate, channels, latencySeconds);
     unsigned long bufferFrames = 0, period = 0;
     latency = Library().pcm_get_params(pcm, &bufferFrames, &period) == 0 ? static_cast<double>(bufferFrames) / sampleRate
                                                                           : latencySeconds;
@@ -527,19 +544,24 @@ Recording::~Recording() {
 
 void Recording::Start() {
     if (disposed) {
-        ThrowDisposed("SaiRecording");
+        ThrowDisposed(ClassName(kind, false).c_str());
     }
     if (running) {
         return;
     }
-    Clocks::RecordingStarting(port, sampleRate, playbackDevice);
+    bool clocks = kind == Kind::Sai;  // a sound card records on its own clock
+    if (clocks) {
+        Clocks::RecordingStarting(port, sampleRate, playbackDevice);
+    }
     const Alsa& alsa = Library();
     int r = alsa.pcm_prepare(pcm);
     if (r >= 0) {
         r = alsa.pcm_start(pcm);
     }
     if (r < 0) {
-        Clocks::RecordingStopped(port);
+        if (clocks) {
+            Clocks::RecordingStopped(port);
+        }
         ThrowAlsa("Cannot start " + port + " recording", r);
     }
     running = true;
@@ -551,12 +573,14 @@ void Recording::Stop() {
     }
     running = false;
     Library().pcm_drop(pcm);
-    Clocks::RecordingStopped(port);
+    if (kind == Kind::Sai) {
+        Clocks::RecordingStopped(port);
+    }
 }
 
 void Recording::Read(int16_t* samples, size_t length) {
     if (disposed) {
-        ThrowDisposed("SaiRecording");
+        ThrowDisposed(ClassName(kind, false).c_str());
     }
     if (!running) {
         ThrowInvalidOperation("Call Start first");
@@ -570,7 +594,8 @@ void Recording::Read(int16_t* samples, size_t length) {
     while (done < frames) {
         int ready = alsa.pcm_wait(pcm, 1000);
         if (ready == 0) {
-            throw EndpointError(ErrorKind::Timeout, "No audio from " + port + " for 1 s: its clocks do not run");
+            throw EndpointError(ErrorKind::Timeout, "No audio from " + port + " for 1 s" +
+                                                        (kind == Kind::Sai ? ": its clocks do not run" : ""));
         }
         long r = ready < 0 ? ready : alsa.pcm_readi(pcm, samples + done * channels, frames - done);
         if (r < 0) {

@@ -404,6 +404,187 @@ class EPN128:
             addresses = {4: 0x40840000, 5: 0x40850000}
             return f"/sys/bus/platform/devices/{addresses[bus]:x}.i2c/clock_frequency"
 
+    class Spi:
+        """The SPI bus on the Chili Pro headers. Initialize modprobes
+        spi-ma35d1-spi + spidev so /dev/spidev2.0 appears, and mux's the bus's
+        four pins. Only SPI2 is bonded out. Mirrors .NET's EPN128.Spi.
+
+            SpiController.Initialize(EPN128.Spi.Spi2)
+        """
+        Spi2 = 2  # PG8 (SS0), PG9 (CLK), PG10 (MOSI), PK4 (MISO); /dev/spidev2.0
+
+        # SPI is MFP 0x5 on all four pins (ma35d1-pinfunc.h; MA35D0 is the same).
+        _mfp = 0x5
+
+        # (SS, CLK, MOSI, MISO) per bus. Same table as .NET's EPN128.Spi.
+        _pins = {
+            2: (104, 105, 106, 164),  # PG8, PG9, PG10, PK4
+        }
+
+        _controller_module = "spi-ma35d1-spi"
+        _spidev_module = "spidev"
+        _gate = threading.Lock()
+        _open_count = {}
+        _module_loaded = False
+
+        @staticmethod
+        def _validate(bus):
+            if bus != 2:
+                raise ValueError(f"The SPI bus on EPN128 is Spi2, got {bus}")
+
+        @classmethod
+        def Initialize(cls, bus):
+            cls._validate(bus)
+            with cls._gate:
+                if not cls._module_loaded:
+                    _run("/sbin/modprobe", cls._controller_module)
+                    _run("/sbin/modprobe", cls._spidev_module)
+                    cls._module_loaded = True
+                first = cls._open_count.get(bus, 0) == 0
+                cls._open_count[bus] = cls._open_count.get(bus, 0) + 1
+                if first:
+                    _mux_pins([(pin, cls._mfp) for pin in cls._pins[bus]])
+            dev = f"/dev/spidev{bus}.0"
+            if not _wait_path(dev, timeout_s=1.0):
+                raise OSError(f"spi-ma35d1 loaded but {dev} did not appear within 1 s: update the board's firmware")
+
+        @classmethod
+        def UnInitialize(cls, bus):
+            cls._validate(bus)
+            with cls._gate:
+                n = cls._open_count.get(bus, 0)
+                if n <= 0:
+                    return
+                if n == 1:
+                    cls._open_count.pop(bus, None)
+                    _unmux_pins(cls._pins[bus])
+                else:
+                    cls._open_count[bus] = n - 1
+                if not cls._open_count and cls._module_loaded:
+                    _try_run("/sbin/rmmod", cls._spidev_module)
+                    _try_run("/sbin/rmmod", cls._controller_module)
+                    cls._module_loaded = False
+
+    class Pwm:
+        """PWM pins on the Chili Pro headers, for the standard PwmChannel API.
+        Each EPWM controller has six channels; channel pairs (0/1, 2/3, 4/5)
+        share one clock prescaler. Initialize(pin) connects a pin to its
+        controller and channel; GetChipId(pin) and GetChannelId(pin) give what
+        the standard PwmChannel constructor needs. Pay-for-use: initializing
+        one pin claims only that pin. Mirrors .NET's EPN128.Pwm.
+
+            PwmController.Initialize(EPN128.Pwm.Pin.PD8)
+            chip    = PwmController.GetChipId(EPN128.Pwm.Pin.PD8)
+            channel = PwmController.GetChannelId(EPN128.Pwm.Pin.PD8)
+        """
+
+        class Pin:
+            """The pins on the Chili Pro headers with PWM (the controller and channel are in the comment)."""
+            PG0  = 96   # EPWM0 channel 0
+            PD8  = 56   # EPWM0 channel 2
+            PD9  = 57   # EPWM0 channel 3
+            PD10 = 58   # EPWM0 channel 4
+            PD11 = 59   # EPWM0 channel 5
+            PG6  = 102  # EPWM1 channel 2
+            PG7  = 103  # EPWM1 channel 3
+            PG8  = 104  # EPWM1 channel 4
+            PG9  = 105  # EPWM1 channel 5
+
+        # One PWM pin and how it maps: (controller 0..1, channel 0..5, MFP).
+        # MFP values from include/dt-bindings/pinctrl/ma35d1-pinfunc.h (the
+        # MA35D0 uses the same pin functions). Same table as .NET's EPN128.Pwm.
+        _outputs = {
+            96:  (0, 0, 0x1),
+            56:  (0, 2, 0x8), 57:  (0, 3, 0x8), 58:  (0, 4, 0x8), 59:  (0, 5, 0x8),
+            102: (1, 2, 0x1), 103: (1, 3, 0x1), 104: (1, 4, 0x1), 105: (1, 5, 0x1),
+        }
+
+        # The EPWM controllers' device tree nodes (ma35d05k.dtsi).
+        _platform_devices = ["40580000.epwm0", "40590000.epwm1"]
+
+        _module_name = "pwm-ma35d1"
+        _gate = threading.Lock()
+        _open_count = {}
+        _module_loaded = False
+
+        @classmethod
+        def _get(cls, pin):
+            if pin not in cls._outputs:
+                raise ValueError(f"Pin {_name(pin)} has no PWM on EPN128")
+            return cls._outputs[pin]
+
+        @classmethod
+        def Initialize(cls, pin):
+            """Loads the EPWM driver so /sys/class/pwm/pwmchipN appears for
+            the pin's controller, and mux's the pin to its channel."""
+            controller, _channel, mfp = cls._get(pin)
+            with cls._gate:
+                if not cls._module_loaded:
+                    _run("/sbin/modprobe", cls._module_name)
+                    cls._module_loaded = True
+                first = cls._open_count.get(pin, 0) == 0
+                cls._open_count[pin] = cls._open_count.get(pin, 0) + 1
+                if first:
+                    _mux_pins([(pin, mfp)])
+            for _ in range(50):
+                if cls._try_get_chip_id(controller) is not None:
+                    return
+                time.sleep(0.02)
+            raise OSError(f"EPWM{controller} is not enabled in this firmware: update the board's firmware")
+
+        @classmethod
+        def UnInitialize(cls, pin):
+            """Gives the pin back as free GPIO. Reverses Initialize."""
+            cls._get(pin)
+            with cls._gate:
+                n = cls._open_count.get(pin, 0)
+                if n <= 0:
+                    return
+                if n == 1:
+                    cls._open_count.pop(pin, None)
+                    _unmux_pins((pin,))
+                else:
+                    cls._open_count[pin] = n - 1
+                if not cls._open_count and cls._module_loaded:
+                    _try_run("/sbin/rmmod", cls._module_name)
+                    cls._module_loaded = False
+
+        @classmethod
+        def GetChipId(cls, pin):
+            """The PWM chip of the pin's controller (/sys/class/pwm/pwmchipN),
+            for the standard PwmChannel constructor. Only valid after Initialize."""
+            controller, _channel, _mfp = cls._get(pin)
+            chip = cls._try_get_chip_id(controller)
+            if chip is None:
+                raise OSError(f"EPWM{controller} is not enabled in this firmware; call Initialize first.")
+            return chip
+
+        @classmethod
+        def GetChannelId(cls, pin):
+            """The pin's channel in its PWM chip, for the standard PwmChannel constructor."""
+            _controller, channel, _mfp = cls._get(pin)
+            return channel
+
+        @classmethod
+        def _try_get_chip_id(cls, controller):
+            root = "/sys/class/pwm"
+            if not os.path.isdir(root):
+                return None
+            expected = cls._platform_devices[controller]
+            for entry in sorted(os.listdir(root)):
+                of_name_path = os.path.join(root, entry, "device", "of_node", "name")
+                try:
+                    with open(of_name_path) as f:
+                        name = f.read().strip(" \t\r\n\x00")
+                except OSError:
+                    continue
+                if expected.lower().endswith("." + name.lower()) and entry.startswith("pwmchip"):
+                    try:
+                        return int(entry[len("pwmchip"):])
+                    except ValueError:
+                        pass
+            return None
+
     class Can:
         """MA35D0 CAN interfaces on Chili Pro (Bosch M_CAN). Initialize
         modprobes m_can_platform and brings the SocketCAN interface up at

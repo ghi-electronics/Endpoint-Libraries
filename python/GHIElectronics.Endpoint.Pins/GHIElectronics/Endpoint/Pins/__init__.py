@@ -107,9 +107,8 @@ class _EPN256BoardSupport:
 
 
 class _EPN128BoardSupport:
-    """Fills in Core.BoardSupport for the EPN128 (Chili Pro) board. EPN128
-    does not bond out SPI or EPWM pins, so those entry points raise.
-    Mirrors .NET's EPN128BoardSupport : IBoardSupport.
+    """Fills in Core.BoardSupport for the EPN128 (Chili Pro) board. Mirrors
+    .NET's EPN128BoardSupport : IBoardSupport.
     """
 
     Name = "EPN128"
@@ -122,17 +121,13 @@ class _EPN128BoardSupport:
     def I2cUnInitialize(self, bus): EPN128.I2c.UnInitialize(bus)
     def I2cGetFrequency(self, bus): return EPN128.I2c.GetFrequency(bus)
 
-    def SpiInitialize(self, bus, bufferSize):
-        raise NotImplementedError("EPN128 (MA35D0 Chili Pro) does not bond out SPI pins.")
-    def SpiUnInitialize(self, bus): pass
+    def SpiInitialize(self, bus, bufferSize): EPN128.Spi.Initialize(bus)
+    def SpiUnInitialize(self, bus): EPN128.Spi.UnInitialize(bus)
 
-    def PwmInitialize(self, pin):
-        raise NotImplementedError("EPN128 (MA35D0 Chili Pro) does not bond out EPWM pins.")
-    def PwmUnInitialize(self, pin): pass
-    def PwmGetChipId(self, pin):
-        raise NotImplementedError("EPN128 (MA35D0 Chili Pro) does not bond out EPWM pins.")
-    def PwmGetChannelId(self, pin):
-        raise NotImplementedError("EPN128 (MA35D0 Chili Pro) does not bond out EPWM pins.")
+    def PwmInitialize(self, pin): EPN128.Pwm.Initialize(pin)
+    def PwmUnInitialize(self, pin): EPN128.Pwm.UnInitialize(pin)
+    def PwmGetChipId(self, pin): return EPN128.Pwm.GetChipId(pin)
+    def PwmGetChannelId(self, pin): return EPN128.Pwm.GetChannelId(pin)
 
     def CanInitialize(self, port, bitrate): EPN128.Can.Initialize(port, bitrate)
     def CanUnInitialize(self, port): EPN128.Can.UnInitialize(port)

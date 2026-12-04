@@ -1,5 +1,6 @@
 // The hidden C layer (see CApi.h) for the SAI: EPM815's SAI setup, and
-// SaiPlayback / SaiRecording (Python, C++). Times are in seconds.
+// SaiPlayback / SaiRecording (Python, C++). Times are in seconds. Also
+// SoundPlayback / SoundRecording (.NET, Python, C++), the same engine on any sound card.
 
 #include <cstdint>
 #include <cstring>
@@ -144,5 +145,36 @@ ENDPOINT_API int endpoint_sairecording_state(void* recording, int* running, int*
         auto r = Recording(recording);
         *running = r->IsRunning() ? 1 : 0;
         *overruns = r->Overruns();
+    });
+}
+
+// ---------------------------------------------------------------- SoundPlayback, SoundRecording
+
+// Any sound card by its name ("hw:1" from UsbHostController). The handles are the
+// same objects as SaiPlayback's and SaiRecording's: the endpoint_saiplayback_* and
+// endpoint_sairecording_* calls work on them.
+ENDPOINT_API int endpoint_soundplayback_create(const char* device, int sampleRate, int channels, double queueSeconds,
+                                               double latencySeconds, void** playback, double* actualLatency) {
+    return Call([&] {
+        auto name = Text(device);
+        if (name.empty()) {
+            ThrowArgument("deviceName is empty: give the sound card's name, for example \"hw:1\" from UsbHostController");
+        }
+        auto p = new Sai::Playback(name, name, sampleRate, channels, queueSeconds, latencySeconds, false, Sai::Kind::Sound);
+        *playback = p;
+        *actualLatency = p->LatencySeconds();
+    });
+}
+
+ENDPOINT_API int endpoint_soundrecording_create(const char* device, int sampleRate, int channels, double latencySeconds,
+                                                void** recording, double* actualLatency) {
+    return Call([&] {
+        auto name = Text(device);
+        if (name.empty()) {
+            ThrowArgument("deviceName is empty: give the sound card's name, for example \"hw:1\" from UsbHostController");
+        }
+        auto r = new Sai::Recording(name, name, "", sampleRate, channels, latencySeconds, Sai::Kind::Sound);
+        *recording = r;
+        *actualLatency = r->LatencySeconds();
     });
 }
