@@ -17,8 +17,8 @@ namespace GHIElectronics.Endpoint.Core {
     public static class PwmController {
         /// <summary>
         /// Brings up a PWM channel. The argument is a pin constant from the
-        /// chip's namespace (for example <c>EPM815.Pwm.Pin.PA8</c> or
-        /// <c>EPN256.Pwm.Pin.PK5</c>); only that pin is claimed.
+        /// chip's namespace (for example <c>EPM815.Pwm.Pin.PA8</c>); only that
+        /// pin is claimed.
         /// </summary>
         public static void Initialize(int pin) => BoardSupport.Current.PwmInitialize(pin);
 

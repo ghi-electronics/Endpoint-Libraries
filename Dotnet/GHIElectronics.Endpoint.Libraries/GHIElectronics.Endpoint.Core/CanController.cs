@@ -13,7 +13,7 @@ namespace GHIElectronics.Endpoint.Core {
     /// </example>
     public static class CanController {
         /// <summary>Muxes the CAN pins and configures the bitrate.</summary>
-        /// <param name="port">A CAN port name (for example <c>EPN256.Can.Can0</c>).</param>
+        /// <param name="port">A CAN port name (for example <c>EPDomino24.Can.Can1</c>).</param>
         /// <param name="bitrate">Bus bitrate in bits per second (default 500 kbit/s).</param>
         public static void Initialize(string port, int bitrate = 500_000) =>
             BoardSupport.Current.CanInitialize(port, bitrate);

@@ -19,7 +19,7 @@ namespace GHIElectronics.Endpoint.Core {
         /// Connects the bus's pins and sets its speed. Only the two pins of
         /// this bus are claimed; every other bus's pins stay free.
         /// </summary>
-        /// <param name="bus">A bus constant (for example <c>EPN256.I2c.I2c5</c>).</param>
+        /// <param name="bus">A bus constant (for example <c>EPDomino24.I2c.I2c1</c>).</param>
         /// <param name="frequency">Bus speed in Hz (default 400 kHz).</param>
         public static void Initialize(int bus, int frequency = 400_000) =>
             BoardSupport.Current.I2cInitialize(bus, frequency);

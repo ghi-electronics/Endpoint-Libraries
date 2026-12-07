@@ -7,7 +7,7 @@ namespace GHIElectronics.Endpoint.Devices.Adc {
     /// <summary>
     /// Endpoint's analog inputs, for .NET's <c>System.Device.Analog</c>. The pin
     /// argument is a per-board <c>Adc.Pin</c> constant (for example
-    /// <c>EPM815.Adc.Pin.PA0</c> or <c>EPN256.Adc.Pin.PB0</c>). Opening a pin
+    /// <c>EPM815.Adc.Pin.PA0</c>). Opening a pin
     /// makes it an analog input; closing it returns the pin as it was. The
     /// inputs measure 0 V to <see cref="AnalogController.VoltageReference"/>.
     /// </summary>

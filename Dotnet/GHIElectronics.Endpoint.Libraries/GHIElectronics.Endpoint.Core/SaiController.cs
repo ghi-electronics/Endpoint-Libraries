@@ -12,8 +12,7 @@ namespace GHIElectronics.Endpoint.Core {
     /// <c>SaiPlayback</c> and <c>SaiRecording</c> from the
     /// <c>GHIElectronics.Endpoint.Devices.Sai</c> package. The codec on the
     /// SAI is a chip of its own: set it up, and set its volume, with its
-    /// driver (for example <c>NAU8822Controller</c> on EPN256,
-    /// <c>ES8311Controller</c> on EPM815).
+    /// driver (for example <c>ES8311Controller</c> on EPM815).
     ///
     /// The frame format is set by the firmware (the board's <c>Sai</c> class
     /// tells it, for example <c>EPM815.Sai</c>); the sample rate and channel

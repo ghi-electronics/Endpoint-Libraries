@@ -17,9 +17,9 @@ namespace GHIElectronics.Endpoint.Core {
     public static class SpiController {
         /// <summary>
         /// Connects the bus's SCK/MISO/MOSI pins. On EPM815, also sizes the
-        /// kernel transfer buffer; on EPN256/EPN128 <paramref name="bufferSize"/>
-        /// is accepted for signature parity and otherwise ignored (those
-        /// chips use a fixed DMA buffer).
+        /// kernel transfer buffer; on boards whose chip uses a fixed DMA
+        /// buffer, <paramref name="bufferSize"/> is accepted for signature
+        /// parity and otherwise ignored.
         /// </summary>
         public static void Initialize(int bus, int bufferSize = 2048) =>
             BoardSupport.Current.SpiInitialize(bus, bufferSize);
