@@ -15,13 +15,17 @@ namespace GHIElectronics.Endpoint.Pins {
         /// </code>
         /// </example>
         public static class Can {
-            /// <summary>CAN0 interface name: PC2 (RXD), PC3 (TXD); /sys/class/net/can0.</summary>
+            // /sys/class/net/can0
+            /// <summary>CAN0 interface name: PC2 (RXD), PC3 (TXD).</summary>
             public const string Can0 = "can0";
-            /// <summary>CAN1 interface name: PC6 (RXD), PC7 (TXD); /sys/class/net/can1.</summary>
+            // /sys/class/net/can1
+            /// <summary>CAN1 interface name: PC6 (RXD), PC7 (TXD).</summary>
             public const string Can1 = "can1";
-            /// <summary>CAN2 interface name: PA15 (RXD), PG1 (TXD); /sys/class/net/can2.</summary>
+            // /sys/class/net/can2
+            /// <summary>CAN2 interface name: PA15 (RXD), PG1 (TXD).</summary>
             public const string Can2 = "can2";
-            /// <summary>CAN3 interface name: PG8 (RXD), PG9 (TXD); /sys/class/net/can3.</summary>
+            // /sys/class/net/can3
+            /// <summary>CAN3 interface name: PG8 (RXD), PG9 (TXD).</summary>
             public const string Can3 = "can3";
 
             /// <summary>The slowest supported bitrate: 10 kbit/s.</summary>

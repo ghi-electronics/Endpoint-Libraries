@@ -4,7 +4,7 @@
 
   <PropertyGroup>
     <PackageId>GHIElectronics.Endpoint.Devices.Touch</PackageId>
-    <Description>Touchscreen support for Endpoint. The Touch class is abstract: subclass it for your panel's chip (I2C, SPI, custom). Ships one concrete subclass, InputTouch, that wraps a kernel /dev/input/eventN (used for USB touchscreens).</Description>
+    <Description>Touchscreen support for Endpoint. The Touch class is abstract: subclass it for your panel's chip (I2C, SPI, custom). Ships one concrete subclass, InputTouch, for USB touchscreens.</Description>
   </PropertyGroup>
 
   <ItemGroup>

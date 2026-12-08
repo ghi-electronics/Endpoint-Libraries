@@ -7,7 +7,7 @@
 //   auto usb = UsbHostController::GetDefault();
 //   usb.ConnectionChanged += [](UsbHostController& sender, const UsbDeviceConnectionEventArgs& e) {
 //       if (e.DeviceStatus() == DeviceConnectionStatus::Connected && e.Type() == DeviceType::Serial) {
-//           std::printf("USB serial port %s\n", e.DeviceName().c_str());   // "/dev/ttyUSB0"
+//           std::printf("USB serial port %s\n", e.DeviceName().c_str());
 //       }
 //   };
 //   usb.Enable();   // the devices already plugged in are reported too
@@ -38,22 +38,26 @@ namespace GHIElectronics::Endpoint::Devices::UsbHost {
 
 using DeviceConnectionStatus = Core::DeviceConnectionStatus;
 
+// Library note, the DeviceName of each type: Unknown and Hub "/dev/bus/usb/001/005",
+// HID "/dev/hidraw0", Mouse, Keyboard, Joystick and Touch "/dev/input/eventN",
+// Printer "/dev/usb/lp0", Serial "/dev/ttyUSB0" or "/dev/ttyACM0", Webcam "/dev/video0".
+
 // What a device gives, and its DeviceName
 enum class DeviceType {
-    Unknown = 0,      // no driver on the board: the program talks to it with libusb ("/dev/bus/usb/001/005")
-    Hub = 1,          // "/dev/bus/usb/001/002"
-    HID = 2,          // a HID device that is no keyboard, mouse or joystick ("/dev/hidraw0"): use hidapi
-    Mouse = 3,        // "/dev/input/event2": open it with Mouse
-    Keyboard = 4,     // "/dev/input/event1": open it with Keyboard
-    Joystick = 5,     // joysticks and gamepads ("/dev/input/event3"): open it with Joystick
+    Unknown = 0,      // no driver on the board: the program talks to it with libusb
+    Hub = 1,          // a USB hub
+    HID = 2,          // a HID device that is no keyboard, mouse or joystick: use hidapi
+    Mouse = 3,        // open it with Mouse
+    Keyboard = 4,     // open it with Keyboard
+    Joystick = 5,     // joysticks and gamepads: open it with Joystick
     MassStorage = 6,  // a drive: use StorageController (no name)
-    Printer = 7,      // "/dev/usb/lp0": open it with Printer
-    Serial = 8,       // a serial port, for SerialPort ("/dev/ttyUSB0", "/dev/ttyACM0")
-    Webcam = 9,       // "/dev/video0": open it with Camera::Webcam
+    Printer = 7,      // open it with Printer
+    Serial = 8,       // a serial port, for SerialPort
+    Webcam = 9,       // open it with Camera::Webcam
     Audio = 10,       // a sound card: speaker, microphone ("hw:1"), for Sound::SoundDevice
     Network = 11,     // an Ethernet, WiFi or cellular adapter: the network interface ("eth1", "wlan1")
     Bluetooth = 12,   // "hci0"
-    Touch = 13,       // "/dev/input/eventN": open it with Touch (built-in or USB touchscreen)
+    Touch = 13,       // open it with Touch (built-in or USB touchscreen)
 };
 
 class UsbDeviceConnectionEventArgs {
@@ -74,7 +78,7 @@ public:
     uint16_t VendorId() const { return vendorId_; }
     uint16_t ProductId() const { return productId_; }
 
-    // What to open: "/dev/ttyUSB0", "eth1"... (see DeviceType)
+    // What to open the device with (see DeviceType)
     const std::string& DeviceName() const { return deviceName_; }
 
     // The device's own names ("Logitech", "USB Receiver"), empty if it has none
@@ -184,7 +188,7 @@ struct Position {
 };
 
 // A USB keyboard, mouse, joystick or printer (Keyboard, Mouse, Joystick, Printer),
-// opened with the DeviceName its UsbHostController event gives ("/dev/input/event2"). Its events
+// opened with the DeviceName its UsbHostController event gives. Its events
 // come on the device's own thread. It cannot be copied or moved: keep it in a
 // std::unique_ptr (or a variable that lives long enough).
 class BaseDevice {
@@ -193,7 +197,7 @@ public:
     BaseDevice(const BaseDevice&) = delete;
     BaseDevice& operator=(const BaseDevice&) = delete;
 
-    // What the device was opened with: "/dev/input/event2", "/dev/usb/lp0"
+    // What the device was opened with (the DeviceName UsbHostController reported)
     const std::string& DeviceName() const { return name_; }
     DeviceType Type() const { return type_; }
     uint16_t VendorId() const { return vendorId_; }

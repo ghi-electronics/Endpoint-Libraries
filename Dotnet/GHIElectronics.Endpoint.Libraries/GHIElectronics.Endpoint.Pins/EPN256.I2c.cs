@@ -10,7 +10,7 @@ namespace GHIElectronics.Endpoint.Pins {
         /// bus's pins; <see cref="UnInitialize"/> releases them. Pay-for-use:
         /// only the pins of the bus you initialize are claimed. Every other
         /// bus's pins stay free for GPIO. Each constant is the bus number for
-        /// <c>I2cConnectionSettings</c> (<c>/dev/i2c-N</c>).
+        /// <c>I2cConnectionSettings</c>.
         /// </summary>
         /// <example>
         /// <code>
@@ -21,15 +21,20 @@ namespace GHIElectronics.Endpoint.Pins {
         /// </code>
         /// </example>
         public static class I2c {
-            /// <summary>I2C1: PB10 (SDA), PB11 (SCL); /dev/i2c-1.</summary>
+            // /dev/i2c-1
+            /// <summary>I2C1: PB10 (SDA), PB11 (SCL).</summary>
             public const int I2c1 = 1;
-            /// <summary>I2C2: PB8 (SDA), PB9 (SCL); /dev/i2c-2. Hosts the on-SoM audio codec at 0x1A; sharing is fine.</summary>
+            // /dev/i2c-2
+            /// <summary>I2C2: PB8 (SDA), PB9 (SCL). Hosts the on-SoM audio codec at 0x1A; sharing is fine.</summary>
             public const int I2c2 = 2;
-            /// <summary>I2C3: PM14 (SDA), PM15 (SCL); /dev/i2c-3.</summary>
+            // /dev/i2c-3
+            /// <summary>I2C3: PM14 (SDA), PM15 (SCL).</summary>
             public const int I2c3 = 3;
-            /// <summary>I2C4: PL4 (SDA), PL5 (SCL); /dev/i2c-4.</summary>
+            // /dev/i2c-4
+            /// <summary>I2C4: PL4 (SDA), PL5 (SCL).</summary>
             public const int I2c4 = 4;
-            /// <summary>I2C5: PJ12 (SDA), PJ13 (SCL); /dev/i2c-5. Default bus for the touch chip on the EPN256 reference panel.</summary>
+            // /dev/i2c-5
+            /// <summary>I2C5: PJ12 (SDA), PJ13 (SCL). Default bus for the touch chip on the EPN256 reference panel.</summary>
             public const int I2c5 = 5;
 
             /// <summary>The speed when none is given: 400 kHz (fast mode)</summary>

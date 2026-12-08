@@ -26,8 +26,8 @@ public static unsafe class UI {
     public delegate void FlushCallback(byte[] pixels);
 
     /// <summary>
-    /// Initialize LVGL and bind it to the on-board parallel-RGB framebuffer
-    /// (<c>/dev/fb0</c>). Call after <c>DisplayController.Enable()</c>.
+    /// Initialize LVGL and bind it to the built-in display.
+    /// Call after <c>DisplayController.Enable()</c>.
     /// Safe to call multiple times (second and later calls are no-ops).
     /// </summary>
     public static void Initialize() => Libendpoint.Check(Libendpoint.UiInitialize());

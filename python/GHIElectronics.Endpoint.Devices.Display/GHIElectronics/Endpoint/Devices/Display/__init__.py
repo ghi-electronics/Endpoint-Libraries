@@ -1,7 +1,7 @@
 """Display on Endpoint. DisplayController is an abstract class: customers
 subclass it when they wire up a non-standard panel (SPI, I2C, or anything
 else) and drive the hardware themselves. For the one transport the library
-ships out of the box - the SoC's parallel RGB panel into /dev/fb0 - we
+ships out of the box - the SoC's parallel RGB panel - we
 provide ParallelDisplayController; GetDefault() returns one when
 ``/config/display.json`` names type = ``parallel``.
 
@@ -163,7 +163,8 @@ class DisplayController(abc.ABC):
 
     @abc.abstractmethod
     def Dispose(self):
-        """Release the panel's resources (/dev/fb0 handle, etc.)."""
+        # Closes the /dev/fb0 handle.
+        """Release the panel's resources."""
 
     def __enter__(self):
         return self
@@ -213,9 +214,10 @@ class DisplayController(abc.ABC):
 
 
 class ParallelDisplayController(DisplayController):
+    # Opens /dev/fb0 inside Enable.
     """The built-in parallel RGB panel driven by the SoC's LCD controller.
-    Opens /dev/fb0 inside :meth:`Enable`, respects the real framebuffer
-    stride, converts source pixel formats to the panel's bit depth."""
+    Respects the panel's real row stride and converts source pixel
+    formats to the panel's bit depth."""
 
     def __init__(self):
         self._fb = None

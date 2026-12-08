@@ -56,7 +56,8 @@ namespace GHIElectronics.Endpoint.Devices.UsbHost {
             Buttons = 0x20,
         }
 
-        /// <summary>Opens the joystick that UsbHostController reported ("/dev/input/event3").</summary>
+        // deviceName is /dev/input/eventN.
+        /// <summary>Opens the joystick that UsbHostController reported.</summary>
         public Joystick(string deviceName) : base(deviceName, DeviceType.Joystick) {
         }
 

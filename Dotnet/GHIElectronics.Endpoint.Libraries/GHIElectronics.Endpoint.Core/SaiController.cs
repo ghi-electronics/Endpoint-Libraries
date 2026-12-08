@@ -5,7 +5,7 @@ namespace GHIElectronics.Endpoint.Core {
     /// and makes its sound card appear. Until then the pins are free.
     /// </summary>
     /// <remarks>
-    /// The SAI is a normal Linux sound card, so .NET IoT's <c>SoundDevice</c>
+    /// The SAI is a standard sound card, so .NET IoT's <c>SoundDevice</c>
     /// (<c>Iot.Device.Media</c>) plays and records WAV files on it: give it
     /// <see cref="GetPlaybackDeviceName"/> and <see cref="GetRecordingDeviceName"/>.
     /// For live audio (a stream of samples, with low latency), use

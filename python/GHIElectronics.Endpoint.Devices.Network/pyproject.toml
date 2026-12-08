@@ -9,7 +9,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "GHIElectronics.Endpoint.Devices.Network"
 version = "0.5.7"
-description = "Network on GHI Electronics Endpoint: ethernet, WiFi and PC-shared by kind, not by Linux name."
+description = "Network on GHI Electronics Endpoint: ethernet, WiFi and PC-shared by kind, not by system name."
 authors = [{ name = "GHI Electronics, LLC", email = "support@ghielectronics.com" }]
 license = "MIT"
 readme = "README.md"

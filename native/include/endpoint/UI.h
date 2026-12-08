@@ -1,9 +1,9 @@
-// GHIElectronics::Endpoint::UI — widgets on top of the embedded LVGL in
+// GHIElectronics::Endpoint::UI: widgets on top of the embedded LVGL in
 // libendpoint. API mirrors the .NET and Python packages.
 //
 // Lifecycle:
-//   DisplayController::GetDefault()->Enable();   // bring up framebuffer
-//   UI::Initialize();                            // bind LVGL to /dev/fb0
+//   DisplayController::GetDefault()->Enable();   // turn the display on
+//   UI::Initialize();                            // bind LVGL to the display
 //   Screen screen;
 //   Button button(screen);
 //   button.Text("Click me");
@@ -366,7 +366,7 @@ public:
     }
 };
 
-/// Menu bar — a horizontal row of MenuItem widgets. MenuItem itself is a
+/// Menu bar: a horizontal row of MenuItem widgets. MenuItem itself is a
 /// handle wrapper (not a Widget subclass) returned by AddItem / AddDropdown.
 class MenuItemHandle {
 public:
@@ -426,7 +426,7 @@ public:
     }
 };
 
-/// DataGrid — a simple rows x columns table. Call SetSize, then SetCell on
+/// DataGrid: a simple rows x columns table. Call SetSize, then SetCell on
 /// each cell. (TinyCLR-style simple API; the widget keeps the standard name.)
 class DataGrid : public Widget {
 public:
@@ -444,7 +444,7 @@ public:
     }
 };
 
-/// TreeView — a vertical list of indented nodes.
+/// TreeView: a vertical list of indented nodes.
 class TreeView : public Widget {
 public:
     explicit TreeView(const Widget& parent) : Widget(nullptr) {
@@ -480,7 +480,7 @@ public:
     }
 };
 
-/// Radial Gauge. The width/height passed to the constructor is fixed — the
+/// Radial Gauge. The width/height passed to the constructor is fixed: the
 /// scale and needle are sized at creation time.
 class Gauge : public Widget {
 public:

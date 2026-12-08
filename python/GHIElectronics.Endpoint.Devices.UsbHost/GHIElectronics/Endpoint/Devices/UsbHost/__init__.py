@@ -9,7 +9,7 @@ GHIElectronics.Endpoint.Devices.UsbHost:
 
     def changed(sender, e):
         if e.DeviceStatus == DeviceConnectionStatus.Connected and e.Type == DeviceType.Serial:
-            port = serial.Serial(e.DeviceName, 115200)   # "/dev/ttyUSB0"
+            port = serial.Serial(e.DeviceName, 115200)
 
     usb.ConnectionChanged += changed
     usb.Enable()   # the devices already plugged in are reported too

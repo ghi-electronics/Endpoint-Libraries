@@ -30,7 +30,8 @@ namespace GHIElectronics.Endpoint.Devices.UsbHost {
         /// <summary>Fired when a key is pressed and it can be converted to ASCII.</summary>
         public event KeyboardEventHandler? CharDown;
 
-        /// <summary>Opens the keyboard that UsbHostController reported ("/dev/input/event1").</summary>
+        // deviceName is /dev/input/eventN.
+        /// <summary>Opens the keyboard that UsbHostController reported.</summary>
         public Keyboard(string deviceName) : base(deviceName, DeviceType.Keyboard) {
         }
 

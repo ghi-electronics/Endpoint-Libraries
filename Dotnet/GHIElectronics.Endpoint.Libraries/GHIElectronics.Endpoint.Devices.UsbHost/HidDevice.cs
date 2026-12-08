@@ -7,7 +7,7 @@ namespace GHIElectronics.Endpoint.Devices.UsbHost {
     /// UPS...): its reports, as hidapi gives them.
     /// </summary>
     /// <remarks>
-    /// Open it with the DeviceName of a HID device from <c>UsbHostController</c> ("/dev/hidraw0").
+    /// Open it with the DeviceName of a HID device from <c>UsbHostController</c>.
     /// A report's first byte is its report ID: 0 for a device that does not number its reports.
     /// </remarks>
     /// <example>
@@ -19,7 +19,8 @@ namespace GHIElectronics.Endpoint.Devices.UsbHost {
     /// </code>
     /// </example>
     public unsafe class HidDevice : BaseDevice {
-        /// <summary>Opens the HID device that UsbHostController reported ("/dev/hidraw0").</summary>
+        // deviceName is /dev/hidrawN.
+        /// <summary>Opens the HID device that UsbHostController reported.</summary>
         public HidDevice(string deviceName) : base(deviceName, DeviceType.HID) {
             var name = stackalloc byte[256];
             Libendpoint.Check(Libendpoint.HidInfo(this.Handle(), out _, out _, out _, name, 256));

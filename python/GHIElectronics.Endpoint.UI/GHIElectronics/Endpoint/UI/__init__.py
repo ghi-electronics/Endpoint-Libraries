@@ -63,8 +63,8 @@ class UI:
     enabled; call Run() to drive the event loop; Stop() to exit.
 
     Initialize() has two forms:
-    - ``UI.Initialize()`` binds LVGL to the on-board parallel-RGB framebuffer
-      (/dev/fb0). Call after DisplayController.Enable().
+    - ``UI.Initialize()`` binds LVGL to the on-board built-in display.
+      Call after DisplayController.Enable().
     - ``UI.Initialize(width, height, pixel_format, flush)`` binds LVGL to a
       custom display of any transport. LVGL renders each frame into an
       internal buffer and calls ``flush(pixels_bytes)``; the callback pushes

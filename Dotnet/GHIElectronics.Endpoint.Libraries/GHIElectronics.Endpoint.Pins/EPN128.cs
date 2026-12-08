@@ -67,8 +67,7 @@ namespace GHIElectronics.Endpoint.Pins {
                 pin >= 0 && pin <= Pin.PN15 ? $"P{(char)('A' + pin / 16)}{pin % 16}" : $"#{pin}";
 
             /// <summary>
-            /// Linux gpiochip number for the pin, as exposed under
-            /// <c>/dev/gpiochipN</c> and <c>/sys/class/gpio/gpiochipN</c>.
+            /// The number of the GPIO controller the pin belongs to.
             /// Use with any libgpiod-based code (including the system
             /// <c>gpioset</c> tool) that wants to drive one of the module's pins
             /// without the full <see cref="Driver"/> path.

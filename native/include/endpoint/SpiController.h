@@ -3,14 +3,13 @@
 // Dispatches via BoardSupport::Current(). Chip select is not driven by
 // the bus: use any GPIO pin.
 //
-//   using namespace GHIElectronics::Endpoint::Core;
-//   SpiController::Initialize(EPN256::Spi::Spi0);
-//   // ... open /dev/spidev0.0 and transfer ...
-//   SpiController::UnInitialize(EPN256::Spi::Spi0);
+//   using namespace GHIElectronics::Endpoint;
+//   Core::SpiController::Initialize(Core::EPN256::Spi::Spi0);
+//   auto device = Devices::Spi::SpiDevice::Create(Devices::Spi::SpiConnectionSettings(Core::EPN256::Spi::Spi0));
+//   // ... transfer ...
+//   Core::SpiController::UnInitialize(Core::EPN256::Spi::Spi0);
 //
-// EPN128 (MA35D0 Chili Pro) does not bond out SPI pins; Initialize throws
-// NotSupportedException there and UnInitialize is a silent no-op. Mirrors
-// .NET's GHIElectronics.Endpoint.Core.SpiController.
+// Mirrors .NET's GHIElectronics.Endpoint.Core.SpiController.
 #pragma once
 
 #include "BoardSupport.h"

@@ -5,8 +5,8 @@ namespace GHIElectronics.Endpoint.Pins {
         /// <summary>
         /// The user-facing serial ports (UARTs) bundled with EPN256, for
         /// <c>System.IO.Ports.SerialPort</c>. The console UART is reserved for
-        /// the kernel and not exposed here. The four ports below have stable
-        /// names, so <see cref="Uart11"/> is always <c>/dev/ttyS11</c>.
+        /// the system and not exposed here. The four ports below have stable
+        /// names.
         /// <see cref="Initialize"/> muxes the TX / RX pins (plus RTS / CTS
         /// when flow control is on); <see cref="UnInitialize"/> returns them
         /// to free GPIO. Pay-for-use: only the pins of the port you
@@ -19,13 +19,17 @@ namespace GHIElectronics.Endpoint.Pins {
         /// </code>
         /// </example>
         public static class SerialPort {
-            /// <summary>UART5: PG6 (RXD), PG7 (TXD), PG5 (RTS), PG4 (CTS); /dev/ttyS5. On CON10.</summary>
+            // /dev/ttyS5
+            /// <summary>UART5: PG6 (RXD), PG7 (TXD), PG5 (RTS), PG4 (CTS). On CON10.</summary>
             public const string Uart5 = "/dev/ttyS5";
-            /// <summary>UART11: PL2 (RXD), PL3 (TXD), PL0 (CTS), PL1 (RTS); /dev/ttyS11.</summary>
+            // /dev/ttyS11
+            /// <summary>UART11: PL2 (RXD), PL3 (TXD), PL0 (CTS), PL1 (RTS).</summary>
             public const string Uart11 = "/dev/ttyS11";
-            /// <summary>UART12: PI2 (RXD), PI3 (TXD), PI1 (RTS); /dev/ttyS12. CTS pin not bonded out.</summary>
+            // /dev/ttyS12
+            /// <summary>UART12: PI2 (RXD), PI3 (TXD), PI1 (RTS). CTS pin not bonded out.</summary>
             public const string Uart12 = "/dev/ttyS12";
-            /// <summary>UART14: PI6 (RXD), PI7 (TXD), PI5 (RTS); /dev/ttyS14. CTS pin not bonded out.</summary>
+            // /dev/ttyS14
+            /// <summary>UART14: PI6 (RXD), PI7 (TXD), PI5 (RTS). CTS pin not bonded out.</summary>
             public const string Uart14 = "/dev/ttyS14";
 
             /// <summary>Mapping of one UART: device path, MMIO base, and the pin + MFP for each
@@ -46,7 +50,7 @@ namespace GHIElectronics.Endpoint.Pins {
             /// <summary>
             /// Muxes the port's TX / RX pins and, if <paramref name="enableHardwareFlowControl"/>
             /// is set, its RTS / CTS pins too (where bonded). After this call
-            /// the <c>/dev/ttyS*</c> device is ready for
+            /// the port is ready for
             /// <c>System.IO.Ports.SerialPort</c>.
             /// </summary>
             /// <param name="device">One of <see cref="Uart5"/>, <see cref="Uart11"/>, <see cref="Uart12"/>, <see cref="Uart14"/>.</param>

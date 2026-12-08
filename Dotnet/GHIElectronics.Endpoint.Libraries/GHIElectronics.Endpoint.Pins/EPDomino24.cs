@@ -116,11 +116,10 @@ namespace GHIElectronics.Endpoint.Pins {
             /// <summary>Same driver as <see cref="EPM815.Gpio.Driver"/>, named for the board.</summary>
             public class Driver : EPM815.Gpio.Driver { }
 
+            // The gpiochip number (/dev/gpiochipN, /sys/class/gpio/gpiochipN).
+            // Delegates to EPM815.Gpio.GetChipId: EP-Domino24 is an EPM815 board.
             /// <summary>
-            /// Linux gpiochip number for the pin, as exposed under
-            /// <c>/dev/gpiochipN</c> and <c>/sys/class/gpio/gpiochipN</c>.
-            /// Delegates to <see cref="EPM815.Gpio.GetChipId"/> because
-            /// EP-Domino24 is an EPM815-based board.
+            /// The number of the GPIO controller the pin belongs to.
             /// </summary>
             public static int GetChipId(int pin) => EPM815.Gpio.GetChipId(pin);
 

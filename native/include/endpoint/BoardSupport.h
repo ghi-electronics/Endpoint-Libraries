@@ -16,7 +16,7 @@
 // BoardSupport classes inherit from it and override only the peripherals
 // their board implements; anything they don't override keeps the throwing
 // default (which is the right answer for peripherals that don't exist on
-// that board — CAN on Pi, DAC on Nuvoton, etc.).
+// that board: CAN on Pi, DAC on Nuvoton, etc.).
 
 #pragma once
 

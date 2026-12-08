@@ -24,7 +24,7 @@ namespace GHIElectronics.Endpoint.Devices.UsbHost {
     /// for label printers, PCL or PostScript for office printers) go to it as they are.
     /// </summary>
     /// <remarks>
-    /// Open it with the DeviceName of a Printer from <c>UsbHostController</c> ("/dev/usb/lp0").
+    /// Open it with the DeviceName of a Printer from <c>UsbHostController</c>.
     /// </remarks>
     /// <example>
     /// <code>
@@ -34,7 +34,8 @@ namespace GHIElectronics.Endpoint.Devices.UsbHost {
     /// </code>
     /// </example>
     public unsafe class Printer : BaseDevice {
-        /// <summary>Opens the printer that UsbHostController reported ("/dev/usb/lp0").</summary>
+        // deviceName is /dev/usb/lpN.
+        /// <summary>Opens the printer that UsbHostController reported.</summary>
         public Printer(string deviceName) : base(deviceName, DeviceType.Printer) {
         }
 

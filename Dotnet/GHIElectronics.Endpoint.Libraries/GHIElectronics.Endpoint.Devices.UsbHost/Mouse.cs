@@ -34,7 +34,8 @@ namespace GHIElectronics.Endpoint.Devices.UsbHost {
         /// <summary>The event fired when the mouse's cursor has moved.</summary>
         public event CursorMovedEventHandler? CursorMoved;
 
-        /// <summary>Opens the mouse that UsbHostController reported ("/dev/input/event2").</summary>
+        // deviceName is /dev/input/eventN.
+        /// <summary>Opens the mouse that UsbHostController reported.</summary>
         public Mouse(string deviceName) : base(deviceName, DeviceType.Mouse) {
         }
 

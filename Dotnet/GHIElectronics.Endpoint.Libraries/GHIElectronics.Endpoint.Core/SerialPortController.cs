@@ -2,7 +2,7 @@ namespace GHIElectronics.Endpoint.Core {
     /// <summary>
     /// Chip-neutral entry point for UART / serial-port setup. Call once before
     /// using <c>System.IO.Ports.SerialPort</c>: it muxes the TX/RX pins (plus
-    /// RTS/CTS when flow control is on) and makes <c>/dev/ttyS*</c> usable.
+    /// RTS/CTS when flow control is on) and gets the port ready.
     /// </summary>
     /// <example>
     /// <code>

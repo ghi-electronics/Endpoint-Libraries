@@ -17,9 +17,11 @@ namespace GHIElectronics.Endpoint.Pins {
         /// </code>
         /// </example>
         public static class Can {
-            /// <summary>CAN0 interface name: PL14 (RXD), PL15 (TXD); maps to DT can1 via aliases; /sys/class/net/can0.</summary>
+            // maps to DT can1 via aliases; /sys/class/net/can0
+            /// <summary>CAN0 interface name: PL14 (RXD), PL15 (TXD).</summary>
             public const string Can0 = "can0";
-            /// <summary>CAN1 interface name: PL10 (RXD), PL11 (TXD); maps to DT can3 via aliases; /sys/class/net/can1.</summary>
+            // maps to DT can3 via aliases; /sys/class/net/can1
+            /// <summary>CAN1 interface name: PL10 (RXD), PL11 (TXD).</summary>
             public const string Can1 = "can1";
 
             /// <summary>The slowest supported bitrate: 10 kbit/s.</summary>

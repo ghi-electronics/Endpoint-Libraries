@@ -2,10 +2,11 @@
 // device: it brings up the bus and muxes its pins. Dispatches via
 // BoardSupport::Current() so the same code works on every board.
 //
-//   using namespace GHIElectronics::Endpoint::Core;
-//   I2cController::Initialize(EPN256::I2c::I2c5);
-//   // ... open /dev/i2c-5 and talk to the slave ...
-//   I2cController::UnInitialize(EPN256::I2c::I2c5);
+//   using namespace GHIElectronics::Endpoint;
+//   Core::I2cController::Initialize(Core::EPN256::I2c::I2c5);
+//   auto device = Devices::I2c::I2cDevice::Create({Core::EPN256::I2c::I2c5, 0x50});
+//   // ... talk to the device ...
+//   Core::I2cController::UnInitialize(Core::EPN256::I2c::I2c5);
 //
 // On a Pi Zero 2 W (after including the RaspberryPi/Zero2W.h header):
 //   I2cController::Initialize(Zero2W::I2c::I2c1);

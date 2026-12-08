@@ -64,7 +64,7 @@ struct Color {
                      static_cast<uint8_t>(rgb));
     }
 
-    // Common colors — names match System.Drawing / CSS where they overlap.
+    // Common colors: names match System.Drawing / CSS where they overlap.
     // constexpr factory methods: C++ can't have `static const Color` as
     // class-level members cleanly.
     static constexpr Color Transparent() { return Color(0, 0, 0, 0); }

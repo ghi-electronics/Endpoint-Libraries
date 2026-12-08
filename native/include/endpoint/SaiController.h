@@ -3,7 +3,7 @@
 // SAI's pins and makes its sound card appear. Until then the pins are free.
 // Dispatches via BoardSupport::Current().
 //
-// The SAI is a normal Linux sound card, so Devices::Sound::SoundDevice plays
+// The SAI is a standard sound card, so Devices::Sound::SoundDevice plays
 // and records WAV files on it: give it GetPlaybackDeviceName and
 // GetRecordingDeviceName. For live audio (a stream of samples, with low
 // latency) use Devices::Sai::SaiPlayback and SaiRecording (endpoint/Sai.h).

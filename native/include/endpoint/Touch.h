@@ -1,12 +1,12 @@
 // Touchscreens on Endpoint. Touch is an abstract base: subclass it for your
 // panel's chip (I2C, SPI, custom) and emit events via RaiseChanged() from
 // your reader loop or interrupt handler. The library ships one concrete
-// subclass, InputTouch, that wraps a kernel /dev/input/eventN - used for
-// USB HID touchscreens (hot-plugged, discovered via UsbHostController).
+// subclass, InputTouch, for USB touchscreens (hot-plugged, discovered via
+// UsbHostController).
 //
 //   using namespace GHIElectronics::Endpoint::Devices::Touch;
 //
-//   auto t = Touch::GetDefault();   // kernel /dev/input/event0 if any, else nullptr
+//   auto t = Touch::GetDefault();   // a USB touchscreen if any, else nullptr
 //   if (t) {
 //       t->SetOnEvent([](Touch& sender, const TouchEventArgs& e) {
 //           for (const auto& p : e.Points())
@@ -63,7 +63,7 @@ public:
     using Handler = std::function<void(Touch&, const TouchEventArgs&)>;
     void SetOnEvent(Handler handler) { this->handler_ = std::move(handler); }
 
-    // The first kernel-exposed touchscreen the library can find, or nullptr.
+    // The first USB touchscreen found, or nullptr if none is plugged in.
     static std::unique_ptr<Touch> GetDefault();
 
 protected:
@@ -76,9 +76,10 @@ private:
     Handler handler_;
 };
 
-// Touchscreen backed by a kernel input device at /dev/input/eventN. Used for
-// USB HID touchscreens; the on-board panel's custom chip is the customer's
-// own subclass of Touch.
+// Library note: a kernel input device at /dev/input/eventN.
+
+// A USB touchscreen. The on-board panel's touch chip is the customer's own
+// subclass of Touch.
 class InputTouch : public Touch {
 public:
     explicit InputTouch(const std::string& deviceName)

@@ -4,8 +4,7 @@ identifiers (eth0, wlan0) that change with plug order.
 Enable / Disable are runtime-only and do not touch /config/network.json.
 Get/SetInterfaceSettings read and write that file; agent's boot applier
 honours the enableAtBoot flag per section. Status (addresses, link state,
-DNS, speed) is the standard Python surface (``socket``, ``ipaddress``,
-parsing ``/proc/net/route`` or ``ip``).
+DNS, speed) is the standard Python surface (``socket``, ``ipaddress``).
 
     from GHIElectronics.Endpoint.Devices.Network import NetworkType, NetworkController
 
@@ -81,7 +80,7 @@ class NetworkController:
     :meth:`FromType` always returns a controller - the controller
     represents the type, not a specific interface. Hardware does not have
     to be present yet; call :meth:`SetInterfaceSettings` to configure,
-    then :meth:`Enable`, which modprobes any USB driver needed and brings
+    then :meth:`Enable`, which loads any USB driver needed and brings
     the matching interface up. Use :attr:`IsPresent` to check if hardware
     is currently present."""
 
@@ -97,15 +96,15 @@ class NetworkController:
     @property
     def Name(self):
         """System identifier (eth0, wlan0, ...), or empty string if no
-        interface of this type is currently present. Reads live from the
-        kernel on every access."""
+        interface of this type is currently present. Read again on
+        every access."""
         return NetworkController.GetName(self.Type)
 
     @property
     def IsPresent(self):
         """True if an interface of this type currently exists on the board.
         WiFi stays False until :meth:`Enable` is called at least once
-        (that is what modprobes the WiFi driver)."""
+        (that is what loads the WiFi driver)."""
         return len(self.Name) > 0
 
     @staticmethod

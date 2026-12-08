@@ -17,7 +17,7 @@ namespace GHIElectronics.Endpoint.Devices.Display {
     /// <summary>
     /// A display on the board. This class is abstract: the library ships one
     /// concrete subclass, <see cref="ParallelDisplayController"/>, for the
-    /// built-in parallel RGB panel into <c>/dev/fb0</c>. Customers wiring any
+    /// built-in parallel RGB panel. Customers wiring any
     /// other kind of panel (SPI, I2C, custom) subclass this directly and drive
     /// the hardware through the Core <c>Spi</c>/<c>I2c</c>/<c>Gpio</c> APIs.
     /// The abstract contract is: open the panel on <see cref="Enable"/>,
@@ -281,12 +281,13 @@ namespace GHIElectronics.Endpoint.Devices.Display {
         }
     }
 
+    // The SoC's parallel RGB LCD controller (DRM "DPI"): Enable opens /dev/fb0,
+    // the real framebuffer stride is used, and Flush converts the source pixel
+    // format to the panel's bit depth.
     /// <summary>
-    /// The built-in display driven by the SoC's parallel RGB LCD controller
-    /// (DRM "DPI" / parallel-RGB). Opens <c>/dev/fb0</c> inside
-    /// <see cref="Enable"/>, respects the real framebuffer stride, converts
-    /// source pixel formats to the panel's bit depth, and blits with
-    /// <see cref="Flush(System.ReadOnlySpan{byte},System.Drawing.Imaging.PixelFormat,int,int,int,int)"/>.
+    /// The built-in parallel RGB display. <see cref="Enable"/> turns it on;
+    /// <see cref="Flush(System.ReadOnlySpan{byte},System.Drawing.Imaging.PixelFormat,int,int,int,int)"/>
+    /// shows pixels in any of the supported pixel formats.
     /// </summary>
     public sealed unsafe partial class ParallelDisplayController : DisplayController {
         // /dev/fb0 mapped into memory. Pixels are written through the mapping,
@@ -315,11 +316,11 @@ namespace GHIElectronics.Endpoint.Devices.Display {
             }
         }
 
+        // Opens /dev/fb0 and reads the live stride and bits-per-pixel from
+        // /sys/class/graphics/fb0 (they win over display.json if the kernel
+        // pinned a different format).
         /// <summary>
-        /// Programs the parallel-RGB controller from <c>/config/display.json</c>, opens
-        /// <c>/dev/fb0</c>, and reads the live stride and bits-per-pixel from
-        /// <c>/sys/class/graphics/fb0</c> (overriding the configured values if the kernel
-        /// pinned a different format).
+        /// Turns the display on with the settings in <c>/config/display.json</c>.
         /// </summary>
         public override void Enable() {
             Libendpoint.Check(Libendpoint.DisplayEnable());
@@ -365,7 +366,7 @@ namespace GHIElectronics.Endpoint.Devices.Display {
         [System.Runtime.InteropServices.LibraryImport("libc", EntryPoint = "munmap")]
         private static partial int Munmap(nint address, nuint length);
 
-        /// <summary>Closes <c>/dev/fb0</c> and turns the parallel-RGB controller off.</summary>
+        /// <summary>Turns the display off.</summary>
         public override void Disable() {
             this.Unmap();
             Libendpoint.Check(Libendpoint.DisplayDisable());

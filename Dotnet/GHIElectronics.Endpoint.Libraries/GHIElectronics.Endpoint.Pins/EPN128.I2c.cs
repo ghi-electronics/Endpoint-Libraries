@@ -6,8 +6,8 @@ namespace GHIElectronics.Endpoint.Pins {
     public static partial class EPN128 {
         /// <summary>
         /// The I2C buses bundled with EPN128 (MA35D0 Chili Pro).
-        /// Mirrors <see cref="EPN256.I2c"/>: pay-for-use pins, bus number
-        /// matches <c>/dev/i2c-N</c>. Only I2C4 and I2C5 are bonded out on
+        /// Mirrors <see cref="EPN256.I2c"/>: pay-for-use pins, and each constant
+        /// is the bus number. Only I2C4 and I2C5 are bonded out on
         /// Chili Pro.
         /// </summary>
         /// <example>
@@ -17,9 +17,11 @@ namespace GHIElectronics.Endpoint.Pins {
         /// </code>
         /// </example>
         public static class I2c {
-            /// <summary>I2C4: PC0 (SDA), PC1 (SCL); /dev/i2c-4.</summary>
+            // /dev/i2c-4
+            /// <summary>I2C4: PC0 (SDA), PC1 (SCL).</summary>
             public const int I2c4 = 4;
-            /// <summary>I2C5: PC4 (SDA), PC5 (SCL); /dev/i2c-5.</summary>
+            // /dev/i2c-5
+            /// <summary>I2C5: PC4 (SDA), PC5 (SCL).</summary>
             public const int I2c5 = 5;
 
             /// <summary>The speed when none is given: 400 kHz (fast mode).</summary>

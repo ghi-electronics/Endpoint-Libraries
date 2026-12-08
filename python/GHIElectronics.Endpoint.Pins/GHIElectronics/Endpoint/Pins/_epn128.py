@@ -292,9 +292,9 @@ class EPN128:
 
         @staticmethod
         def GetChipId(pin):
-            """Linux gpiochip number for the pin, as exposed under
-            /dev/gpiochipN and /sys/class/gpio/gpiochipN. On EPN128 each
-            port is its own gpiochip (A..N = 0..13)."""
+            # The gpiochip number (/dev/gpiochipN, /sys/class/gpio/gpiochipN).
+            """The number of the GPIO controller the pin belongs to.
+            On EPN128 each port is its own controller (A..N = 0..13)."""
             return pin // 16
 
         @staticmethod
@@ -310,8 +310,9 @@ class EPN128:
     # every peripheral node, so the kernel never mux's a pin for us.
 
     class I2c:
-        """MA35D0 I2C buses on Chili Pro. Initialize modprobes i2c-ma35d1
-        (same driver as MA35D1) and mux's the bus's SCL / SDA pins. Only
+        # Initialize modprobes i2c-ma35d1 (same driver as MA35D1).
+        """MA35D0 I2C buses on Chili Pro. Initialize connects
+        the bus's SCL / SDA pins. Only
         I2C4 and I2C5 are bonded out. Mirrors .NET's EPN128.I2c."""
         I2c4 = 4  # PC0 (SDA), PC1 (SCL); /dev/i2c-4
         I2c5 = 5  # PC4 (SDA), PC5 (SCL); /dev/i2c-5
@@ -405,9 +406,9 @@ class EPN128:
             return f"/sys/bus/platform/devices/{addresses[bus]:x}.i2c/clock_frequency"
 
     class Spi:
-        """The SPI bus on the Chili Pro headers. Initialize modprobes
-        spi-ma35d1-spi + spidev so /dev/spidev2.0 appears, and mux's the bus's
-        four pins. Only SPI2 is bonded out. Mirrors .NET's EPN128.Spi.
+        # Initialize modprobes spi-ma35d1-spi + spidev so /dev/spidev2.0 appears.
+        """The SPI bus on the Chili Pro headers. Initialize connects
+        the bus's four pins and gets the bus ready. Only SPI2 is bonded out. Mirrors .NET's EPN128.Spi.
 
             SpiController.Initialize(EPN128.Spi.Spi2)
         """
@@ -515,8 +516,8 @@ class EPN128:
 
         @classmethod
         def Initialize(cls, pin):
-            """Loads the EPWM driver so /sys/class/pwm/pwmchipN appears for
-            the pin's controller, and mux's the pin to its channel."""
+            # Loads the EPWM driver so /sys/class/pwm/pwmchipN appears.
+            """Gets the pin's PWM controller ready and connects the pin to its channel."""
             controller, _channel, mfp = cls._get(pin)
             with cls._gate:
                 if not cls._module_loaded:
@@ -551,7 +552,8 @@ class EPN128:
 
         @classmethod
         def GetChipId(cls, pin):
-            """The PWM chip of the pin's controller (/sys/class/pwm/pwmchipN),
+            # The pwmchip number (/sys/class/pwm/pwmchipN).
+            """The PWM chip of the pin's controller,
             for the standard PwmChannel constructor. Only valid after Initialize."""
             controller, _channel, _mfp = cls._get(pin)
             chip = cls._try_get_chip_id(controller)
@@ -586,9 +588,10 @@ class EPN128:
             return None
 
     class Can:
+        # Initialize modprobes m_can_platform and brings the SocketCAN interface up.
         """MA35D0 CAN interfaces on Chili Pro (Bosch M_CAN). Initialize
-        modprobes m_can_platform and brings the SocketCAN interface up at
-        the given bitrate. All four CAN controllers are bonded out.
+        connects the TX/RX pins and brings the interface up at the given
+        bitrate. All four CAN controllers are bonded out.
         Mirrors .NET's EPN128.Can."""
         Can0 = "can0"  # PC2 (RXD), PC3 (TXD)
         Can1 = "can1"  # PC6 (RXD), PC7 (TXD)
@@ -663,10 +666,10 @@ class EPN128:
                     cls._module_loaded = False
 
     class SerialPort:
+        # Unlike EPN256.SerialPort, EPN128's UARTs use the kernel's standard UART binding.
         """MA35D0 user UARTs on Chili Pro (the console UART is reserved for
-        the kernel and not exposed). Unlike EPN256.SerialPort, EPN128's
-        UARTs use the kernel's standard UART binding, so Initialize only
-        has to mux the port's pins. Mirrors .NET's EPN128.SerialPort."""
+        the system and not exposed). Initialize only has to connect the
+        port's pins. Mirrors .NET's EPN128.SerialPort."""
         Uart4 = "/dev/ttyS4"    # PI10 (RXD), PI11 (TXD), PI8 (CTS), PI9 (RTS)
         Uart5 = "/dev/ttyS5"    # PG6 (RXD), PG7 (TXD); no flow-control pins bonded
         Uart7 = "/dev/ttyS7"    # PL14 (RXD), PG0 (TXD); no flow-control pins bonded
@@ -739,8 +742,8 @@ class EPN128:
     class Adc:
         """The analog inputs, for GHIElectronics.Endpoint.Devices.Adc's
         AdcController. MA35D0's ADC is a 4-channel 10-bit converter
-        (compatible nuvoton,ma35d1-adc); only CH2 and CH3 are bonded out. No
-        modprobe needed (the controller is bundled). Mirrors .NET's EPN128.Adc."""
+        (compatible nuvoton,ma35d1-adc); only CH2 and CH3 are bonded out.
+        Mirrors .NET's EPN128.Adc."""
 
         class Pin:
             """The pins with an analog input (ADC0 channel is in the comment)."""

@@ -2,7 +2,7 @@
 // subclass it when they wire up a non-standard panel (SPI, I2C, or anything
 // else) and drive the hardware through our Core Spi/I2c/Gpio APIs. For the
 // one transport the library ships out of the box - the SoC's parallel RGB
-// panel into /dev/fb0 - we provide ParallelDisplayController; GetDefault()
+// panel - we provide ParallelDisplayController; GetDefault()
 // returns one when /config/display.json names type = parallel.
 //
 //   using namespace GHIElectronics::Endpoint::Devices::Display;
@@ -37,7 +37,7 @@ namespace GHIElectronics::Endpoint::Devices::Display {
 
 // What a display is, as the user sees it in display.json.
 // None   = no built-in display; a custom subclass of DisplayController owns it.
-// Parallel = the SoC's parallel RGB LCD controller writing /dev/fb0.
+// Parallel = the built-in parallel RGB panel.
 enum class DisplayType : int {
     None = 0,
     Parallel = 1,
@@ -143,7 +143,7 @@ public:
     static std::unique_ptr<DisplayController> GetDefault();
 };
 
-// Built-in: parallel RGB panel through /dev/fb0.
+// The built-in parallel RGB panel.
 class ParallelDisplayController : public DisplayController {
 public:
     ParallelDisplayController() = default;

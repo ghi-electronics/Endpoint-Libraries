@@ -21,7 +21,7 @@ class SpiController:
     @staticmethod
     def Initialize(bus, bufferSize=2048):
         """Connects the bus's SCK/MISO/MOSI pins. On EPM815, also sizes the
-        kernel transfer buffer; on chips with a fixed DMA buffer, bufferSize
+        transfer buffer; on chips with a fixed DMA buffer, bufferSize
         is accepted for signature parity and otherwise ignored."""
         BoardSupport.Current().SpiInitialize(bus, bufferSize)
 

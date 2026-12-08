@@ -35,7 +35,7 @@ class EPDomino24:
 
         @staticmethod
         def GetChipId(pin):
-            """Linux gpiochip number for the pin. Delegates to
+            """The number of the GPIO controller the pin belongs to. Delegates to
             EPM815.Gpio.GetChipId because EP-Domino24 is an EPM815 board."""
             return EPM815.Gpio.GetChipId(pin)
 

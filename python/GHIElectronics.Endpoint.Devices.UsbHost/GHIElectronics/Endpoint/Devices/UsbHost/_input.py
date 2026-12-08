@@ -81,7 +81,7 @@ class BaseDevice:
 
     @property
     def DeviceName(self):
-        """What the device was opened with: "/dev/input/event2", "/dev/usb/lp0" """
+        """What the device was opened with (the DeviceName UsbHostController reported). """
         return self._deviceName
 
     @property

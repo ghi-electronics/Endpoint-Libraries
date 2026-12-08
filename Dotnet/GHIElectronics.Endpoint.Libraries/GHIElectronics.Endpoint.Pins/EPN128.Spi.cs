@@ -7,7 +7,7 @@ namespace GHIElectronics.Endpoint.Pins {
         /// The SPI bus bundled with EPN128 (MA35D0 Chili Pro). Mirrors
         /// <see cref="EPN256.Spi"/>: at boot nothing probes, so the pins stay
         /// free GPIO; <see cref="Initialize"/> brings up the bus, muxes its
-        /// four pins and makes <c>/dev/spidev2.0</c> appear. Only SPI2 is on
+        /// four pins and gets the bus ready. Only SPI2 is on
         /// the Chili Pro headers.
         /// </summary>
         /// <example>
@@ -19,7 +19,8 @@ namespace GHIElectronics.Endpoint.Pins {
         /// </code>
         /// </example>
         public static class Spi {
-            /// <summary>SPI2: PG8 (SS0), PG9 (CLK), PG10 (MOSI), PK4 (MISO); /dev/spidev2.0.
+            // /dev/spidev2.0
+            /// <summary>SPI2: PG8 (SS0), PG9 (CLK), PG10 (MOSI), PK4 (MISO).
             /// Shares PG8/PG9 with CAN3 and PWM, and PG10/PK4 with UART13; initialize one of them at a time.</summary>
             public const int Spi2 = 2;
 

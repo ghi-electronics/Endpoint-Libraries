@@ -364,7 +364,7 @@ int endpoint_ui_stop(void);
 
 // Touch input bridge. Call touch_attach once after Initialize to register
 // an LVGL pointer input device. Then call touch_feed(x, y, pressed) from
-// your touch chip's event handler — LVGL's event loop will pick it up on
+// your touch chip's event handler: LVGL's event loop will pick it up on
 // the next tick and dispatch Clicked / ValueChanged accordingly.
 int endpoint_ui_touch_attach(void);
 int endpoint_ui_touch_feed(int x, int y, int pressed);
@@ -429,7 +429,7 @@ int endpoint_ui_stackpanel_set_spacing(void* panel, int px);
 int endpoint_ui_widget_set_margin(void* widget, int left, int top, int right, int bottom);
 
 // Grid: WPF-style layout with ColumnDefinitions + RowDefinitions. Sizes are
-// positive (fixed px) or negative (star — "-1" = "*", "-2" = "2*").
+// positive (fixed px) or negative (star: "-1" = "*", "-2" = "2*").
 int endpoint_ui_grid_create(void* parent, void** out);
 int endpoint_ui_grid_set_definitions(void* panel, const int* cols, int col_count, const int* rows, int row_count);
 int endpoint_ui_grid_set_cell(void* child, int column, int column_span, int row, int row_span);
@@ -457,7 +457,7 @@ int endpoint_ui_datagrid_set_size(void* grid, int cols, int rows);
 int endpoint_ui_datagrid_set_cell(void* grid, int row, int col, const char* text);
 int endpoint_ui_datagrid_set_column_width(void* grid, int col, int px);
 
-// TreeView — a vertical list of indented nodes.
+// TreeView: a vertical list of indented nodes.
 int endpoint_ui_treeview_create(void* parent, void** out);
 int endpoint_ui_treeview_add_node(void* tree, int depth, int is_expanded,
                                   int has_children, const char* header, void** out_node);
@@ -523,19 +523,19 @@ int endpoint_ui_checkbox_get_checked(void* checkbox, int* checked);
 int endpoint_ui_keyboard_create(void* parent, void** out);
 int endpoint_ui_keyboard_set_textbox(void* keyboard, void* textbox);
 
-// Switch — binary on/off toggle. ValueChanged event fires via the shared
+// Switch: binary on/off toggle. ValueChanged event fires via the shared
 // endpoint_ui_subscribe_value_changed.
 int endpoint_ui_switch_create(void* parent, void** out);
 int endpoint_ui_switch_set_checked(void* sw, int checked);
 int endpoint_ui_switch_get_checked(void* sw, int* checked);
 
-// ProgressBar — horizontal bar. No events; the user drives it.
+// ProgressBar: horizontal bar. No events; the user drives it.
 int endpoint_ui_progressbar_create(void* parent, void** out);
 int endpoint_ui_progressbar_set_range(void* bar, int min, int max);
 int endpoint_ui_progressbar_set_value(void* bar, int value);
 int endpoint_ui_progressbar_get_value(void* bar, int* value);
 
-// Dropdown — select one item from a list. Options passed as a newline-
+// Dropdown: select one item from a list. Options passed as a newline-
 // separated string ("Apple\nBanana\nCherry"). ValueChanged event fires
 // via the shared endpoint_ui_subscribe_value_changed.
 int endpoint_ui_dropdown_create(void* parent, void** out);
@@ -543,14 +543,14 @@ int endpoint_ui_dropdown_set_options(void* dd, const char* nlSeparated);
 int endpoint_ui_dropdown_set_selected(void* dd, int index);
 int endpoint_ui_dropdown_get_selected(void* dd, int* index);
 
-// RadioButton — circular-indicator CheckBox. Grouping (mutual exclusion)
+// RadioButton: circular-indicator CheckBox. Grouping (mutual exclusion)
 // is up to the caller. ValueChanged event via shared subscribe.
 int endpoint_ui_radiobutton_create(void* parent, void** out);
 int endpoint_ui_radiobutton_set_text(void* rb, const char* text);
 int endpoint_ui_radiobutton_set_checked(void* rb, int checked);
 int endpoint_ui_radiobutton_get_checked(void* rb, int* checked);
 
-// MessageBox — modal dialog. Add buttons; wire Clicked on each handle via
+// MessageBox: modal dialog. Add buttons; wire Clicked on each handle via
 // endpoint_ui_subscribe_clicked. Hide dismisses the dialog.
 int endpoint_ui_messagebox_create(void* parent, void** out);
 int endpoint_ui_messagebox_set_title(void* mb, const char* title);
@@ -558,7 +558,7 @@ int endpoint_ui_messagebox_set_body(void* mb, const char* body);
 int endpoint_ui_messagebox_add_button(void* mb, const char* text, void** outButton);
 int endpoint_ui_messagebox_hide(void* mb);
 
-// ListBox — vertical scrollable list. Add items; wire Clicked on each item
+// ListBox: vertical scrollable list. Add items; wire Clicked on each item
 // handle via endpoint_ui_subscribe_clicked. Clear drops all items.
 int endpoint_ui_listbox_create(void* parent, void** out);
 int endpoint_ui_listbox_add_item(void* lb, const char* text, void** outItem);

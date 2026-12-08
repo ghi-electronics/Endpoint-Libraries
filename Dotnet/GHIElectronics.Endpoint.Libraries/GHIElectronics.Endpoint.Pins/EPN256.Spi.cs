@@ -6,8 +6,8 @@ namespace GHIElectronics.Endpoint.Pins {
         /// <summary>
         /// SPI controllers bundled with EPN256. At boot nothing probes, so
         /// pins stay free GPIO; <see cref="Initialize"/> brings up the bus,
-        /// muxes just that bus's pins, and makes <c>/dev/spidev{N}.0</c>
-        /// appear for userspace. Pay-for-use: initializing one SPI bus does
+        /// muxes just that bus's pins, and gets the bus ready.
+        /// Pay-for-use: initializing one SPI bus does
         /// not touch any other SPI's pins.
         /// </summary>
         /// <example>
@@ -19,13 +19,17 @@ namespace GHIElectronics.Endpoint.Pins {
         /// </code>
         /// </example>
         public static class Spi {
-            /// <summary>SPI0: PB8 (SS1), PB9 (CLK), PB10 (MOSI), PB11 (MISO); /dev/spidev0.0. Conflicts with I2C1/I2C2 on PB8-PB11; initialize one or the other, not both.</summary>
+            // /dev/spidev0.0
+            /// <summary>SPI0: PB8 (SS1), PB9 (CLK), PB10 (MOSI), PB11 (MISO). Conflicts with I2C1/I2C2 on PB8-PB11; initialize one or the other, not both.</summary>
             public const int Spi0 = 0;
-            /// <summary>SPI1: PC8 (SS0), PC9 (CLK), PC10 (MOSI), PC11 (MISO); /dev/spidev1.0.</summary>
+            // /dev/spidev1.0
+            /// <summary>SPI1: PC8 (SS0), PC9 (CLK), PC10 (MOSI), PC11 (MISO).</summary>
             public const int Spi1 = 1;
-            /// <summary>SPI2: PG8 (SS0), PG9 (CLK), PG10 (MOSI), PK4 (MISO); /dev/spidev2.0.</summary>
+            // /dev/spidev2.0
+            /// <summary>SPI2: PG8 (SS0), PG9 (CLK), PG10 (MOSI), PK4 (MISO).</summary>
             public const int Spi2 = 2;
-            /// <summary>SPI3: PL8 (SS0), PL9 (CLK), PL4 (MOSI), PL5 (MISO); /dev/spidev3.0.</summary>
+            // /dev/spidev3.0
+            /// <summary>SPI3: PL8 (SS0), PL9 (CLK), PL4 (MOSI), PL5 (MISO).</summary>
             public const int Spi3 = 3;
 
             /// <summary>Mapping of one SPI bus: name, MMIO base, four pins, and the MFP function

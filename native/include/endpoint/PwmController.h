@@ -3,15 +3,14 @@
 // BoardSupport::Current().
 //
 //   using namespace GHIElectronics::Endpoint::Core;
+//   using namespace GHIElectronics::Endpoint::Devices::Pwm;
 //   PwmController::Initialize(EPN256::Pwm::Pin::PK5);
 //   int chip    = PwmController::GetChipId(EPN256::Pwm::Pin::PK5);
 //   int channel = PwmController::GetChannelId(EPN256::Pwm::Pin::PK5);
-//   // ... open /sys/class/pwm/pwmchip<chip>/pwm<channel> ...
+//   auto pwm = PwmChannel::Create(chip, channel, 1000, 0.5);
+//   pwm.Start();
 //
-// EPN128 (MA35D0 Chili Pro) does not bond out EPWM pins; Initialize /
-// GetChipId / GetChannelId throw NotSupportedException there and
-// UnInitialize is a silent no-op. Mirrors .NET's
-// GHIElectronics.Endpoint.Core.PwmController.
+// Mirrors .NET's GHIElectronics.Endpoint.Core.PwmController.
 #pragma once
 
 #include "BoardSupport.h"

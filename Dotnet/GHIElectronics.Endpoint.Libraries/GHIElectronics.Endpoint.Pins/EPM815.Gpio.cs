@@ -162,8 +162,7 @@ namespace GHIElectronics.Endpoint.Pins {
             public static int GetPin(int pin) => Check(pin) % 16;
 
             /// <summary>
-            /// Linux gpiochip number for the pin, as exposed under
-            /// <c>/dev/gpiochipN</c> and <c>/sys/class/gpio/gpiochipN</c>.
+            /// The number of the GPIO controller the pin belongs to.
             /// Use with any libgpiod-based code (including the system
             /// <c>gpioset</c> tool) that wants to drive one of the module's pins
             /// without the full <see cref="Driver"/> path.

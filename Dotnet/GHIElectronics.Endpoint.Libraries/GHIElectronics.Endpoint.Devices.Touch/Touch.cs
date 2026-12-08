@@ -47,7 +47,7 @@ namespace GHIElectronics.Endpoint.Devices.Touch {
 
     /// <summary>
     /// Handler for <see cref="Touch.OnChangedEvent"/>. Called on the touch reader thread
-    /// (<see cref="InputTouch"/> uses the kernel evdev reader thread; custom subclasses
+    /// (<see cref="InputTouch"/> uses its own reader thread; custom subclasses
     /// decide their own).
     /// </summary>
     /// <param name="sender">The touchscreen that saw the change.</param>
@@ -56,8 +56,7 @@ namespace GHIElectronics.Endpoint.Devices.Touch {
 
     /// <summary>
     /// A touchscreen on the board. This class is abstract: the library ships
-    /// one concrete subclass, <see cref="InputTouch"/>, for touchscreens the
-    /// kernel exposes at <c>/dev/input/eventN</c> (USB HID touchscreens). All
+    /// one concrete subclass, <see cref="InputTouch"/>, for USB touchscreens. All
     /// other touch controllers (SPI chips like XPT2046, I2C chips like FT5x06
     /// or GT911, custom boards) are the customer's own subclass code using the
     /// Core Spi/I2c/Gpio APIs. Interrupt-based drivers are first class:
@@ -93,18 +92,18 @@ namespace GHIElectronics.Endpoint.Devices.Touch {
         /// <summary>Releases the touchscreen handle and stops the reader thread.</summary>
         public abstract void Dispose();
 
+        // Searches /dev/input/eventN for a touchscreen.
         /// <summary>
-        /// The first kernel-exposed touchscreen the library can find at
-        /// <c>/dev/input/eventN</c>, or null if none is present. Used for
-        /// USB touchscreens; the on-board panel's chip is the customer's
-        /// own subclass and does not come through here.
+        /// The first USB touchscreen found, or null if none is plugged in. The
+        /// on-board panel's touch chip is the customer's own subclass and does
+        /// not come through here.
         /// </summary>
         public static Touch? GetDefault() => InputTouch.FindDefault();
     }
 
+    // A kernel input device at /dev/input/eventN.
     /// <summary>
-    /// Touchscreen backed by a kernel input device at <c>/dev/input/eventN</c>.
-    /// USB HID touchscreens show up this way automatically.
+    /// A USB touchscreen. It is found automatically when it is plugged in.
     /// </summary>
     public sealed unsafe class InputTouch : Touch {
         private readonly GCHandle self;
@@ -119,14 +118,15 @@ namespace GHIElectronics.Endpoint.Devices.Touch {
         /// <inheritdoc />
         public override bool Connected => this.connected;
 
-        /// <summary>The <c>/dev/input/eventN</c> path the touchscreen was opened on.</summary>
+        /// <summary>What the touchscreen was opened with.</summary>
         public string DeviceName { get; }
         /// <summary>USB vendor id (0 if the touchscreen is not a USB device).</summary>
         public int VendorId { get; }
         /// <summary>USB product id (0 if the touchscreen is not a USB device).</summary>
         public int ProductId { get; }
 
-        /// <summary>Opens a specific /dev/input/eventN path.</summary>
+        // deviceName is a /dev/input/eventN path.
+        /// <summary>Opens the touchscreen that UsbHostController reported.</summary>
         public InputTouch(string deviceName) {
             this.self = GCHandle.Alloc(this);
             try {
@@ -159,7 +159,7 @@ namespace GHIElectronics.Endpoint.Devices.Touch {
             return new InputTouch(path);
         }
 
-        /// <summary>Closes the kernel input device and stops the reader thread.</summary>
+        /// <summary>Closes the touchscreen and stops the reader thread.</summary>
         public override void Dispose() {
             var old = Interlocked.Exchange(ref this.handle, 0);
             if (old != 0) {

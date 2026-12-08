@@ -8,7 +8,7 @@ namespace GHIElectronics.Endpoint.Devices.Display {
     public enum DisplayType {
         /// <summary>No built-in display is attached, or a customer subclass owns the panel directly.</summary>
         None = 0,
-        /// <summary>The SoC's parallel-RGB controller drives the panel through <c>/dev/fb0</c>.</summary>
+        /// <summary>The built-in parallel RGB display.</summary>
         Parallel = 1,
     }
 }

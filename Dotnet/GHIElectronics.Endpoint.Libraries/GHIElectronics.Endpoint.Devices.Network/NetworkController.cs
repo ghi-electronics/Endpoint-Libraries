@@ -72,7 +72,7 @@ namespace GHIElectronics.Endpoint.Devices.Network {
         /// (Ethernet, WiFi), not a specific interface. Hardware does not
         /// have to be present yet - call
         /// <see cref="SetInterfaceSettings"/> to configure, then
-        /// <see cref="Enable"/>, which modprobes any USB driver needed and
+        /// <see cref="Enable"/>, which loads any USB driver needed and
         /// brings the matching interface up. Use <see cref="IsPresent"/>
         /// to check if the hardware is currently plugged in.
         /// </summary>
@@ -112,15 +112,15 @@ namespace GHIElectronics.Endpoint.Devices.Network {
         public NetworkType Type { get; }
 
         /// <summary>System identifier (eth0, wlan0, ...), or empty string if
-        /// no interface of this type is currently present. Reads live from
-        /// the kernel on every access - it reflects the state right now,
+        /// no interface of this type is currently present. Read again on
+        /// every access - it reflects the state right now,
         /// not the state at <see cref="FromType"/> time.</summary>
         public string Name => GetName(this.Type);
 
         /// <summary>True if an interface of this type currently exists on
         /// the board (built-in PHY detected, or USB adapter plugged in and
         /// its driver loaded). WiFi stays false until <see cref="Enable"/>
-        /// is called at least once (that is what modprobes the Wi-Fi
+        /// is called at least once (that is what loads the Wi-Fi
         /// driver).</summary>
         public bool IsPresent => this.Name.Length > 0;
 

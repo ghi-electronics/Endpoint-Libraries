@@ -184,11 +184,9 @@ class EPM815:
 
         @staticmethod
         def GetChipId(pin):
-            """Linux gpiochip number for the pin, as exposed under
-            /dev/gpiochipN and /sys/class/gpio/gpiochipN. Use with any
-            libgpiod-based code (including the system gpioset tool) that
-            wants to drive one of the module's pins directly.
-            On EPM815 each port is its own gpiochip (A..I,Z = 0..9)."""
+            # The gpiochip number (/dev/gpiochipN, /sys/class/gpio/gpiochipN), for libgpiod-based code.
+            """The number of the GPIO controller the pin belongs to.
+            On EPM815 each port is its own controller (A..I,Z = 0..9)."""
             return pin // 16
 
         @staticmethod

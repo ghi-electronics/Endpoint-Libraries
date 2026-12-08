@@ -120,7 +120,8 @@ namespace GHIElectronics.Endpoint.Pins {
                 PeripheralPins.Disconnect(Owner(pin));
             }
 
-            /// <summary>The PWM chip of the pin's timer (/sys/class/pwm/pwmchipN), for PwmChannel.Create</summary>
+            // The pwmchip number (/sys/class/pwm/pwmchipN) of the pin's timer.
+            /// <summary>The PWM chip of the pin's timer, for PwmChannel.Create</summary>
             public static int GetChipId(int pin) {
                 var timer = Get(pin).Timer;
                 var chip = EndpointDevices.Find("pwm", "pwmchip", TimerAddress[timer]);

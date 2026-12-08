@@ -8,8 +8,7 @@ namespace GHIElectronics.Endpoint.Pins {
         /// <c>System.Device.Spi</c>. <see cref="Initialize"/> connects the
         /// bus's pins and loads the SPI driver; then use <c>SpiDevice</c> as
         /// usual. Each constant is the bus number for
-        /// <c>SpiConnectionSettings</c> (<c>/dev/spidevN.0</c>), fixed by the
-        /// firmware. Chip select is not driven by the bus: use any GPIO pin.
+        /// <c>SpiConnectionSettings</c>, fixed by the firmware. Chip select is not driven by the bus: use any GPIO pin.
         /// </summary>
         /// <example>
         /// <code>
@@ -20,11 +19,14 @@ namespace GHIElectronics.Endpoint.Pins {
         /// </code>
         /// </example>
         public static class Spi {
-            /// <summary>SPI1: PZ0 (SCK), PZ1 (MISO), PZ2 (MOSI); /dev/spidev0.0</summary>
+            // /dev/spidev0.0
+            /// <summary>SPI1: PZ0 (SCK), PZ1 (MISO), PZ2 (MOSI)</summary>
             public const int Spi1 = 0;
-            /// <summary>SPI4: PE12 (SCK), PE13 (MISO), PE14 (MOSI); /dev/spidev1.0</summary>
+            // /dev/spidev1.0
+            /// <summary>SPI4: PE12 (SCK), PE13 (MISO), PE14 (MOSI)</summary>
             public const int Spi4 = 1;
-            /// <summary>SPI5: PF7 (SCK), PF8 (MISO), PF9 (MOSI); /dev/spidev2.0</summary>
+            // /dev/spidev2.0
+            /// <summary>SPI5: PF7 (SCK), PF8 (MISO), PF9 (MOSI)</summary>
             public const int Spi5 = 2;
 
             /// <summary>The largest transfer when none is given (the system's default)</summary>

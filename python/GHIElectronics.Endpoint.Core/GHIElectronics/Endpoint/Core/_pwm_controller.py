@@ -23,7 +23,8 @@ class PwmController:
 
     @staticmethod
     def GetChipId(pin):
-        """Kernel pwmchipN index to pass to the PWM channel constructor."""
+        # The pwmchipN index (/sys/class/pwm/pwmchipN).
+        """The PWM chip number to pass to the PwmChannel constructor."""
         return BoardSupport.Current().PwmGetChipId(pin)
 
     @staticmethod

@@ -4,7 +4,7 @@ namespace GHIElectronics.Endpoint.Pins {
     public static partial class EPN128 {
         /// <summary>
         /// The user-facing serial ports (UARTs) bundled with EPN128
-        /// (MA35D0 Chili Pro). The console UART is reserved for the kernel
+        /// (MA35D0 Chili Pro). The console UART is reserved for the system
         /// and not exposed here. Mirrors <see cref="EPN256.SerialPort"/>:
         /// <see cref="Initialize"/> muxes the TX / RX pins (plus RTS / CTS
         /// when flow control is on); <see cref="UnInitialize"/> returns
@@ -17,15 +17,20 @@ namespace GHIElectronics.Endpoint.Pins {
         /// </code>
         /// </example>
         public static class SerialPort {
-            /// <summary>UART4: PI10 (RXD), PI11 (TXD), PI8 (CTS), PI9 (RTS); /dev/ttyS4.</summary>
+            // /dev/ttyS4
+            /// <summary>UART4: PI10 (RXD), PI11 (TXD), PI8 (CTS), PI9 (RTS).</summary>
             public const string Uart4 = "/dev/ttyS4";
-            /// <summary>UART5: PG6 (RXD), PG7 (TXD); /dev/ttyS5. No flow-control pins bonded.</summary>
+            // /dev/ttyS5
+            /// <summary>UART5: PG6 (RXD), PG7 (TXD). No flow-control pins bonded.</summary>
             public const string Uart5 = "/dev/ttyS5";
-            /// <summary>UART7: PL14 (RXD), PG0 (TXD); /dev/ttyS7. No flow-control pins bonded.</summary>
+            // /dev/ttyS7
+            /// <summary>UART7: PL14 (RXD), PG0 (TXD). No flow-control pins bonded.</summary>
             public const string Uart7 = "/dev/ttyS7";
-            /// <summary>UART9: PG2 (RXD), PG3 (TXD); /dev/ttyS9. No flow-control pins bonded.</summary>
+            // /dev/ttyS9
+            /// <summary>UART9: PG2 (RXD), PG3 (TXD). No flow-control pins bonded.</summary>
             public const string Uart9 = "/dev/ttyS9";
-            /// <summary>UART13: PK4 (RXD), PG10 (TXD); /dev/ttyS13. No flow-control pins bonded.</summary>
+            // /dev/ttyS13
+            /// <summary>UART13: PK4 (RXD), PG10 (TXD). No flow-control pins bonded.</summary>
             public const string Uart13 = "/dev/ttyS13";
 
             /// <summary>Mapping of one UART: device path, MMIO base, pin + MFP per line. Rts/Cts = -1 means that signal isn't bonded on Chili Pro.</summary>

@@ -91,9 +91,9 @@ namespace GHIElectronics.Endpoint.Pins {
 
             private const string ModuleName = "pwm-ma35d1";
 
+            // Loads the EPWM driver so /sys/class/pwm/pwmchipN appears.
             /// <summary>
-            /// Loads the EPWM driver (so <c>/sys/class/pwm/pwmchipN</c> appears
-            /// for the pin's controller) and mux's the pin to its channel.
+            /// Gets the pin's PWM controller ready and connects the pin to its channel.
             /// </summary>
             public static void Initialize(int pin) {
                 var o = Get(pin);
@@ -116,7 +116,8 @@ namespace GHIElectronics.Endpoint.Pins {
                 PeripheralPins.Disconnect(Owner(pin));
             }
 
-            /// <summary>The PWM chip of the pin's controller (<c>/sys/class/pwm/pwmchipN</c>),
+            // The pwmchip number (/sys/class/pwm/pwmchipN).
+            /// <summary>The PWM chip of the pin's controller,
             /// for <see cref="System.Device.Pwm.PwmChannel.Create(int, int, int, double)"/>.
             /// Only valid after <see cref="Initialize"/>.</summary>
             public static int GetChipId(int pin) {

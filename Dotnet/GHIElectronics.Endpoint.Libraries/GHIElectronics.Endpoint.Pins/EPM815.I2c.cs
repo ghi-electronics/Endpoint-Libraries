@@ -7,8 +7,8 @@ namespace GHIElectronics.Endpoint.Pins {
         /// The I2C buses bundled with EPM815. Use with .NET's
         /// <c>System.Device.I2c</c>. <see cref="Initialize"/> connects the
         /// bus's pins and sets its speed; then use <c>I2cDevice</c> as usual.
-        /// Each constant is the bus number for <c>I2cConnectionSettings</c>
-        /// (<c>/dev/i2c-N</c>), fixed by the firmware.
+        /// Each constant is the bus number for <c>I2cConnectionSettings</c>,
+        /// fixed by the firmware.
         /// </summary>
         /// <example>
         /// <code>
@@ -17,13 +17,17 @@ namespace GHIElectronics.Endpoint.Pins {
         /// </code>
         /// </example>
         public static class I2c {
-            /// <summary>I2C1: PD12 (SCL), PD13 (SDA); /dev/i2c-0</summary>
+            // /dev/i2c-0
+            /// <summary>I2C1: PD12 (SCL), PD13 (SDA)</summary>
             public const int I2c1 = 0;
-            /// <summary>I2C5: PZ4 (SCL), PZ5 (SDA); /dev/i2c-1</summary>
+            // /dev/i2c-1
+            /// <summary>I2C5: PZ4 (SCL), PZ5 (SDA)</summary>
             public const int I2c5 = 1;
-            /// <summary>I2C4: PB6 (SCL), PF15 (SDA); /dev/i2c-2</summary>
+            // /dev/i2c-2
+            /// <summary>I2C4: PB6 (SCL), PF15 (SDA)</summary>
             public const int I2c4 = 2;
-            /// <summary>I2C6: PD1 (SCL), PD0 (SDA); /dev/i2c-3</summary>
+            // /dev/i2c-3
+            /// <summary>I2C6: PD1 (SCL), PD0 (SDA)</summary>
             public const int I2c6 = 3;
 
             /// <summary>The speed when none is given: 400 kHz (fast mode)</summary>

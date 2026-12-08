@@ -25,8 +25,9 @@ namespace GHIElectronics.Endpoint.Core {
         /// <summary>Releases the PWM pin back to free GPIO.</summary>
         public static void UnInitialize(int pin) => BoardSupport.Current.PwmUnInitialize(pin);
 
+        // The pwmchipN index (/sys/class/pwm/pwmchipN).
         /// <summary>
-        /// Kernel <c>pwmchipN</c> index to pass to
+        /// The PWM chip number to pass to
         /// <see cref="System.Device.Pwm.PwmChannel.Create(int, int, int, double)"/>.
         /// </summary>
         public static int GetChipId(int pin) => BoardSupport.Current.PwmGetChipId(pin);

@@ -3,36 +3,40 @@ using GHIElectronics.Endpoint.Core;
 using GHIElectronics.Endpoint.Core.Internal;
 
 namespace GHIElectronics.Endpoint.Devices.UsbHost {
+    // DeviceName per type: Unknown and Hub /dev/bus/usb/BBB/DDD, HID /dev/hidrawN,
+    // Mouse, Keyboard, Joystick and Touch /dev/input/eventN, Printer /dev/usb/lpN,
+    // Serial /dev/ttyUSBN or /dev/ttyACMN, Webcam /dev/videoN, Audio the ALSA card
+    // ("hw:1"), Network the interface name, Bluetooth "hciN".
     /// <summary>What a device gives, and its DeviceName</summary>
     public enum DeviceType {
-        /// <summary>No driver on the board: the program talks to it with RawDevice ("/dev/bus/usb/001/005")</summary>
+        /// <summary>No driver on the board: the program talks to it with RawDevice</summary>
         Unknown = 0,
 
-        /// <summary>"/dev/bus/usb/001/002"</summary>
+        /// <summary>A USB hub</summary>
         Hub = 1,
 
-        /// <summary>A HID device that is no keyboard, mouse or joystick: open it with HidDevice ("/dev/hidraw0")</summary>
+        /// <summary>A HID device that is no keyboard, mouse or joystick: open it with HidDevice</summary>
         HID = 2,
 
-        /// <summary>"/dev/input/event2": open it with new Mouse(e.DeviceName)</summary>
+        /// <summary>A mouse: open it with new Mouse(e.DeviceName)</summary>
         Mouse = 3,
 
-        /// <summary>"/dev/input/event1": open it with new Keyboard(e.DeviceName)</summary>
+        /// <summary>A keyboard: open it with new Keyboard(e.DeviceName)</summary>
         Keyboard = 4,
 
-        /// <summary>Joysticks and gamepads ("/dev/input/event3"): open it with new Joystick(e.DeviceName)</summary>
+        /// <summary>Joysticks and gamepads: open it with new Joystick(e.DeviceName)</summary>
         Joystick = 5,
 
         /// <summary>A drive: use StorageController (GHIElectronics.Endpoint.Devices.Storage). No name.</summary>
         MassStorage = 6,
 
-        /// <summary>"/dev/usb/lp0": open it with new Printer(e.DeviceName)</summary>
+        /// <summary>A printer: open it with new Printer(e.DeviceName)</summary>
         Printer = 7,
 
-        /// <summary>A serial port, for System.IO.Ports.SerialPort ("/dev/ttyUSB0", "/dev/ttyACM0")</summary>
+        /// <summary>A serial port: open it with new System.IO.Ports.SerialPort(e.DeviceName)</summary>
         Serial = 8,
 
-        /// <summary>"/dev/video0": open it with Webcam (GHIElectronics.Endpoint.Devices.Camera)</summary>
+        /// <summary>A webcam: open it with new Webcam(e.DeviceName) (GHIElectronics.Endpoint.Devices.Camera)</summary>
         Webcam = 9,
 
         /// <summary>A sound card: speaker, microphone ("hw:1"), for Iot.Device.Media.SoundDevice</summary>
@@ -44,7 +48,7 @@ namespace GHIElectronics.Endpoint.Devices.UsbHost {
         /// <summary>"hci0"</summary>
         Bluetooth = 12,
 
-        /// <summary>"/dev/input/eventN": open it with Touch (built-in or USB touchscreen)</summary>
+        /// <summary>A touchscreen: open it with new InputTouch(e.DeviceName) (GHIElectronics.Endpoint.Devices.Touch)</summary>
         Touch = 13,
     }
 
@@ -79,7 +83,7 @@ namespace GHIElectronics.Endpoint.Devices.UsbHost {
         /// <summary>USB product id (PID) from the device descriptor.</summary>
         public ushort ProductId { get; }
 
-        /// <summary>What to open: "/dev/ttyUSB0", "eth1"... (see DeviceType)</summary>
+        /// <summary>What to open the device with (see DeviceType)</summary>
         public string DeviceName { get; }
 
         /// <summary>The device's own name for its maker ("Logitech"), empty if it has none</summary>
@@ -116,7 +120,7 @@ namespace GHIElectronics.Endpoint.Devices.UsbHost {
     /// var usb = UsbHostController.GetDefault();
     /// usb.ConnectionChanged += (sender, e) => {
     ///     if (e.DeviceStatus == DeviceConnectionStatus.Connected &amp;&amp; e.Type == DeviceType.Serial) {
-    ///         var port = new SerialPort(e.DeviceName, 115200);   // "/dev/ttyUSB0"
+    ///         var port = new SerialPort(e.DeviceName, 115200);
     ///         port.Open();
     ///     }
     /// };

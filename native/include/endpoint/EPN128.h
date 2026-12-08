@@ -5,24 +5,27 @@
 // (I2C4/I2C5, SPI2, nine PWM pins on EPWM0/EPWM1, four CAN buses, five user
 // UARTs, two ADC channels).
 //
-// Pay-for-use rule: the kernel drivers (i2c-ma35d1, spi-ma35d1-spi + spidev,
-// pwm-ma35d1, m_can_platform) are
-// built as modules; nothing probes at boot. The device tree also strips
-// pinctrl-0 from every peripheral node, so the kernel never muxes a pin.
-// Initialize modprobes the driver and selects the peripheral's pins
-// through /usr/sbin/endpoint-pinmux; UnInitialize restores the pins to
-// whatever they were and unloads the driver (ref-counted across
-// controllers). SerialPort uses the kernel's standard UART binding, so it
-// only needs the pin selection.
+// Pay-for-use rule: no peripheral is set up and no pin is claimed at
+// boot. Initialize gets the peripheral ready and connects its pins;
+// UnInitialize puts the pins back as they were. Call Initialize before
+// using the bus or port, UnInitialize when done.
 //
-//   using namespace GHIElectronics::Endpoint::Core;
-//   I2cController::Initialize(EPN128::I2c::I2c4);
-//   int fd = open("/dev/i2c-4", O_RDWR);
-//   ...
-//   close(fd);
-//   I2cController::UnInitialize(EPN128::I2c::I2c4);
+//   using namespace GHIElectronics::Endpoint;
+//   Core::I2cController::Initialize(Core::EPN128::I2c::I2c4);
+//   auto device = Devices::I2c::I2cDevice::Create({Core::EPN128::I2c::I2c4, 0x50});
+//   // ...
+//   Core::I2cController::UnInitialize(Core::EPN128::I2c::I2c4);
 
 #pragma once
+
+// Library note: the kernel drivers (i2c-ma35d1, spi-ma35d1-spi + spidev,
+// pwm-ma35d1, m_can_platform) are built as modules; nothing probes at boot.
+// The device tree also strips pinctrl-0 from every peripheral node, so the
+// kernel never muxes a pin. Initialize modprobes the driver and selects the
+// peripheral's pins through /usr/sbin/endpoint-pinmux; UnInitialize restores
+// the pins to whatever they were and unloads the driver (ref-counted across
+// controllers). SerialPort uses the kernel's standard UART binding, so it
+// only needs the pin selection.
 
 #include <algorithm>
 #include <array>
@@ -99,8 +102,8 @@ struct Gpio {
         return std::string("P") + static_cast<char>('A' + port) + std::to_string(pin % 16);
     }
 
-    // Linux gpiochip number for the pin. On EPN128 each port is its own
-    // gpiochip (A..N = 0..13).
+    // The number of the GPIO controller the pin belongs to. On EPN128 each
+    // port is its own controller (A..N = 0..13).
     static int GetChipId(int pin) { return pin / 16; }
 
     // Line number within the gpiochip (0 to 15 on EPN128).
@@ -130,8 +133,8 @@ using GHIElectronics::Endpoint::Core::EPN256::detail::PullDown;
 namespace GHIElectronics::Endpoint::Core::EPN128::I2c {
 
 // Only I2C4 and I2C5 are bonded out on Chili Pro.
-inline constexpr int I2c4 = 4;  // PC0 (SDA), PC1 (SCL); /dev/i2c-4
-inline constexpr int I2c5 = 5;  // PC4 (SDA), PC5 (SCL); /dev/i2c-5
+inline constexpr int I2c4 = 4;  // PC0 (SDA), PC1 (SCL)
+inline constexpr int I2c5 = 5;  // PC4 (SDA), PC5 (SCL)
 
 inline constexpr int DefaultFrequency = 400'000;  // fast mode
 inline constexpr int MinFrequency = 10'000;
@@ -226,7 +229,7 @@ namespace GHIElectronics::Endpoint::Core::EPN128::Spi {
 
 // The SPI bus on the Chili Pro headers. Mirrors .NET's EPN128.Spi.
 //
-//   SpiController::Initialize(EPN128::Spi::Spi2);   // then /dev/spidev2.0
+//   SpiController::Initialize(EPN128::Spi::Spi2);
 inline constexpr int Spi2 = 2;  // PG8 (SS0), PG9 (CLK), PG10 (MOSI), PK4 (MISO)
 
 inline std::mutex& Gate() { static std::mutex g; return g; }
@@ -510,9 +513,11 @@ inline void UnInitialize(const std::string& iface) {
 
 namespace GHIElectronics::Endpoint::Core::EPN128::SerialPort {
 
-// User UARTs on Chili Pro. The console UART is reserved for the kernel
-// and not exposed here. Unlike EPN256, EPN128 UARTs use the kernel's
-// standard UART binding - no sysfs bind or modprobe needed.
+// Library note: unlike EPN256, EPN128 UARTs use the kernel's standard UART
+// binding - no sysfs bind or modprobe needed.
+
+// User UARTs on Chili Pro. The console UART is reserved for the system and
+// not exposed here.
 inline constexpr const char* Uart4  = "/dev/ttyS4";   // PI10 (RXD), PI11 (TXD), PI8 (CTS), PI9 (RTS)
 inline constexpr const char* Uart5  = "/dev/ttyS5";   // PG6 (RXD), PG7 (TXD); no flow-control pins bonded
 inline constexpr const char* Uart7  = "/dev/ttyS7";   // PL14 (RXD), PG0 (TXD); no flow-control pins bonded

@@ -44,8 +44,8 @@ struct Gpio {
     //     EPDomino24.Gpio.Led    (.NET, Python)
     static constexpr int Led = EPM815::Gpio::Pin::PC0;
 
-    // Linux gpiochip number for the pin. Delegates to EPM815::Gpio::GetChipId
-    // because EP-Domino24 is an EPM815-based board.
+    // The number of the GPIO controller the pin belongs to. Delegates to
+    // EPM815::Gpio::GetChipId because EP-Domino24 is an EPM815-based board.
     static int GetChipId(int pin) { return EPM815::Gpio::GetChipId(pin); }
 
     // Line number within the gpiochip (0 to 15). Pairs with GetChipId.

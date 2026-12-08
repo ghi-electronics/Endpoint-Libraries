@@ -1,11 +1,13 @@
 // Chip-neutral entry point for UART / serial-port setup. Call once before
 // opening a serial port: it muxes the TX/RX pins (plus RTS/CTS when flow
-// control is on) and makes /dev/ttyS* usable. Dispatches via
+// control is on) and gets the port ready. Dispatches via
 // BoardSupport::Current().
 //
 //   using namespace GHIElectronics::Endpoint::Core;
+//   using namespace GHIElectronics::Endpoint::Devices::Ports;
 //   SerialPortController::Initialize(EPN256::SerialPort::Uart12);
-//   int fd = open(EPN256::SerialPort::Uart12, O_RDWR | O_NOCTTY);
+//   SerialPort port(EPN256::SerialPort::Uart12, 115200);
+//   port.Open();
 //   // ... read / write ...
 //   SerialPortController::UnInitialize(EPN256::SerialPort::Uart12);
 //

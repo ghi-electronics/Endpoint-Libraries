@@ -2,19 +2,22 @@
 // .NET's GHIElectronics.Endpoint.Core.EPM815 and Python's EPM815 class so
 // sample code reads the same shape in every language.
 //
-// Pay-for-use rule: the kernel brings up no peripheral pins at boot.
-// Initialize connects the bus/port pins through endpoint-pinmux (STM32MP1
-// SYSCFG -> pinctrl); UnInitialize restores them to free GPIO. Call
-// Initialize before using a Linux API (open /dev/i2c-N, /dev/spidevN.0,
-// /dev/ttySTMn, etc.), call UnInitialize when done.
+// Pay-for-use rule: no peripheral is set up and no pin is claimed at
+// boot. Initialize gets the peripheral ready and connects its pins;
+// UnInitialize puts the pins back as they were. Call Initialize before
+// using the bus or port, UnInitialize when done.
 //
-//   using namespace GHIElectronics::Endpoint::Core;
-//   I2cController::Initialize(EPM815::I2c::I2c1);
-//   auto device = Devices::I2c::I2cDevice::Create({EPM815::I2c::I2c1, 0x50});
+//   using namespace GHIElectronics::Endpoint;
+//   Core::I2cController::Initialize(Core::EPM815::I2c::I2c1);
+//   auto device = Devices::I2c::I2cDevice::Create({Core::EPM815::I2c::I2c1, 0x50});
 //   // ...
-//   I2cController::UnInitialize(EPM815::I2c::I2c1);
+//   Core::I2cController::UnInitialize(Core::EPM815::I2c::I2c1);
 
 #pragma once
+
+// Library note: Initialize connects the pins through endpoint-pinmux
+// (STM32MP1 SYSCFG -> pinctrl); the kernel brings up no peripheral pins at
+// boot, and UnInitialize restores them to free GPIO.
 
 #include <string>
 
@@ -59,11 +62,11 @@ struct EPM815 {
             return std::string("P") + (port == 9 ? 'Z' : static_cast<char>('A' + port)) + std::to_string(pin % 16);
         }
 
-        // Linux gpiochip number for the pin, as exposed under /dev/gpiochipN
-        // and /sys/class/gpio/gpiochipN. Use with any libgpiod-based code
-        // (including the system gpioset tool) that wants to drive one of the
-        // module's pins without the full Driver path.
-        // On EPM815 each port is its own gpiochip (A..I,Z = 0..9).
+        // The gpiochip number (/dev/gpiochipN, /sys/class/gpio/gpiochipN), for
+        // libgpiod-based code.
+
+        // The number of the GPIO controller the pin belongs to.
+        // On EPM815 each port is its own controller (A..I,Z = 0..9).
         static int GetChipId(int pin) { return pin / 16; }
 
         // Line number within the gpiochip (0 to 15 on EPM815). Pairs with

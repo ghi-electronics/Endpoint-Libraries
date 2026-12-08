@@ -7,9 +7,10 @@ from GHIElectronics.Endpoint.Core._board_support import BoardSupport
 
 
 class SerialPortController:
+    # Makes /dev/ttyS* usable.
     """Chip-neutral entry point for UART / serial-port setup. Call once
     before using a serial port: it muxes the TX/RX pins (plus RTS/CTS when
-    flow control is on) and makes /dev/ttyS* usable."""
+    flow control is on) and gets the port ready."""
 
     @staticmethod
     def Initialize(portName, enableHardwareFlowControl=False):

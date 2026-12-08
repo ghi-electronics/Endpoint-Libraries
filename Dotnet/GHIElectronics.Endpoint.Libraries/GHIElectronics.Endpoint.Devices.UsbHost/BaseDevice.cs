@@ -64,7 +64,8 @@ namespace GHIElectronics.Endpoint.Devices.UsbHost {
             }
         }
 
-        /// <summary>What the device was opened with: "/dev/input/event2", "/dev/hidraw0", "/dev/usb/lp0", "/dev/bus/usb/001/005"</summary>
+        // A /dev path: /dev/input/eventN, /dev/hidrawN, /dev/usb/lpN or /dev/bus/usb/BBB/DDD.
+        /// <summary>What the device was opened with: the DeviceName that UsbHostController reported</summary>
         public string DeviceName { get; }
 
         /// <summary>The device's type.</summary>

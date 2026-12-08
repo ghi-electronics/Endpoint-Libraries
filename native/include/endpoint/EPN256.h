@@ -2,23 +2,26 @@
 // GHIElectronics.Endpoint.Core.EPN256 and Python's EPN256 class so sample
 // code reads the same shape in every language.
 //
-// Pay-for-use rule: the kernel drivers (spi-ma35d1-spi, pwm-ma35d1,
-// m_can_platform, i2c-ma35d1) are built as modules and the board DTS strips
-// pinctrl-0 from every peripheral node, so nothing probes and nothing mux's
-// at boot. Initialize modprobes the driver and then selects the peripheral's
-// pins through endpoint-pinmux; UnInitialize puts those pins back as it
-// found them and unloads the driver (ref-counted across controllers). Call
-// Initialize before using a Linux API (open /dev/spidev0.0, read
-// /sys/class/pwm/...), call UnInitialize when done.
+// Pay-for-use rule: no peripheral is set up and no pin is claimed at
+// boot. Initialize gets the peripheral ready and connects its pins;
+// UnInitialize puts the pins back as they were. Call Initialize before
+// using the bus or port, UnInitialize when done.
 //
-//   using namespace GHIElectronics::Endpoint::Core;
-//   SpiController::Initialize(EPN256::Spi::Spi0);
-//   int fd = open("/dev/spidev0.0", O_RDWR);
-//   ...
-//   close(fd);
-//   SpiController::UnInitialize(EPN256::Spi::Spi0);
+//   using namespace GHIElectronics::Endpoint;
+//   Core::SpiController::Initialize(Core::EPN256::Spi::Spi0);
+//   auto device = Devices::Spi::SpiDevice::Create(Devices::Spi::SpiConnectionSettings(Core::EPN256::Spi::Spi0));
+//   // ...
+//   Core::SpiController::UnInitialize(Core::EPN256::Spi::Spi0);
 
 #pragma once
+
+// Library note: the kernel drivers (spi-ma35d1-spi, pwm-ma35d1,
+// m_can_platform, i2c-ma35d1) are built as modules and the board DTS strips
+// pinctrl-0 from every peripheral node, so nothing probes and nothing is
+// muxed at boot. Initialize modprobes the driver and then selects the
+// peripheral's pins through endpoint-pinmux; UnInitialize puts those pins
+// back as it found them and unloads the driver (ref-counted across
+// controllers).
 
 #include <algorithm>
 #include <array>
@@ -94,8 +97,8 @@ struct Gpio {
         return std::string("P") + static_cast<char>('A' + port) + std::to_string(pin % 16);
     }
 
-    // Linux gpiochip number for the pin. On EPN256 each port is its own
-    // gpiochip (A..N = 0..13).
+    // The number of the GPIO controller the pin belongs to. On EPN256 each
+    // port is its own controller (A..N = 0..13).
     static int GetChipId(int pin) { return pin / 16; }
 
     // Line number within the gpiochip (0 to 15 on EPN256).
@@ -720,10 +723,11 @@ inline void Initialize(const std::string& device, bool enableHardwareFlowControl
     MuxedPins()[device] = std::move(muxed);
 }
 
-// The pins are the pay-for-use resource and they go back to free GPIO here.
-// The driver stays bound: unbinding would delete /dev/ttySN for every other
-// process on the board until the next boot, and .NET's EPN256.SerialPort
-// does not unbind either.
+// Library note: the driver stays bound: unbinding would delete /dev/ttySN
+// for every other process on the board until the next boot, and .NET's
+// EPN256.SerialPort does not unbind either.
+
+// Puts the port's pins back to free GPIO. The port itself stays set up.
 inline void UnInitialize(const std::string& device) {
     if (DeviceName().find(device) == DeviceName().end()) return;
     std::lock_guard lock(Gate());

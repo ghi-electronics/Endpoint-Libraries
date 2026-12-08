@@ -18,7 +18,7 @@ namespace GHIElectronics.Endpoint.Core {
     /// on that board (e.g. CAN on Pi, DAC on Nuvoton).
     ///
     /// Also serves as the instance registered via <c>Chip.Unknown</c> on an
-    /// unrecognized host (dev machine, unsupported SoC) — all peripheral
+    /// unrecognized host (dev machine, unsupported SoC): all peripheral
     /// calls fail fast with a diagnostic message instead of silently doing
     /// the wrong thing.
     /// </summary>

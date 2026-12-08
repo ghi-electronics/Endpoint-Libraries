@@ -4,7 +4,7 @@
 // Enable / Disable are runtime-only and do not touch /config/network.json.
 // Get/SetInterfaceSettings read and write that file. Status (addresses,
 // link state, DNS, speed) is the standard C/C++ surface (getifaddrs,
-// /proc/net/route, etc.).
+// etc.).
 //
 //   using namespace GHIElectronics::Endpoint::Devices::Network;
 //   auto eth = NetworkController::FromType(NetworkType::Ethernet);
@@ -64,7 +64,7 @@ public:
     // The controller for the given type. Always returns a valid controller:
     // the controller represents the TYPE (Ethernet, WiFi), not a specific
     // interface. Hardware does not have to be present yet; call
-    // SetInterfaceSettings then Enable, which modprobes any USB driver
+    // SetInterfaceSettings then Enable, which loads any USB driver
     // needed and brings the matching interface up.
     static std::unique_ptr<NetworkController> FromType(NetworkType type);
 
@@ -79,9 +79,8 @@ public:
     NetworkType Type() const { return this->type; }
 
     // System identifier (eth0, wlan0, ...), or empty string if no
-    // interface of this type is currently present. Reads live from the
-    // kernel on every call - reflects the state right now, not at
-    // FromType() time.
+    // interface of this type is currently present. Read again on every
+    // call - reflects the state right now, not at FromType() time.
     std::string Name() const { return GetName(this->type); }
 
     // True if an interface of this type currently exists. WiFi stays

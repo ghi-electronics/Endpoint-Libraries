@@ -4,8 +4,8 @@ Touch is abstract: subclass it for your panel's chip (I2C, SPI, custom).
 Interrupt-driven drivers are first class - open a GPIO line via
 GHIElectronics.Endpoint.Devices.Gpio and attach to its ValueChanged event.
 
-The library ships one concrete subclass, InputTouch, that wraps a kernel
-/dev/input/eventN. USB HID touchscreens show up this way automatically.
+The library ships one concrete subclass, InputTouch, for USB
+touchscreens. They are found automatically when plugged in.
 
     from GHIElectronics.Endpoint.Devices.Touch import Touch
 
@@ -19,7 +19,7 @@ The library ships one concrete subclass, InputTouch, that wraps a kernel
         def Connected(self): return True
         def Dispose(self): ...
 
-    t = MyFt5x06(i2c_bus=6, address=0x38, reset_pin=\"PF2\", int_pin=\"PF12\")
+    t = MyFt5x06(i2c_bus=6, address=0x38, reset_pin="PF2", int_pin="PF12")
     t.OnChangedEvent += lambda s, e: print(e.Points)
 """
 
@@ -60,7 +60,7 @@ class TouchEventArgs:
 
 class Touch(abc.ABC):
     """A touchscreen on the board. Abstract: subclass for custom chips, use
-    GetDefault() for a kernel /dev/input/eventN device (USB touchscreens)."""
+    GetDefault() for a USB touchscreen."""
 
     OnChangedEvent = _EventProperty("OnChangedEvent")
 
@@ -95,15 +95,16 @@ class Touch(abc.ABC):
 
     @staticmethod
     def GetDefault():
-        """The first kernel-exposed touchscreen the library can find at
-        /dev/input/eventN, or None if none is present. For USB HID
-        touchscreens; the on-board panel's custom chip is the customer's
-        own subclass and does not come through here."""
+        # Searches /dev/input/eventN for a touchscreen.
+        """The first USB touchscreen found, or None if none is plugged in. The
+        on-board panel's touch chip is the customer's own subclass and does
+        not come through here."""
         return InputTouch._find_default()
 
 
 class InputTouch(Touch):
-    """Touchscreen backed by a kernel input device at /dev/input/eventN."""
+    # A kernel input device at /dev/input/eventN.
+    """A USB touchscreen. It is found automatically when it is plugged in."""
 
     def __init__(self, deviceName):
         self.DeviceName = deviceName

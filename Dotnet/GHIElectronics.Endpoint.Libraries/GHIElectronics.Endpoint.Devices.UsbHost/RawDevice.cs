@@ -5,7 +5,7 @@ namespace GHIElectronics.Endpoint.Devices.UsbHost {
     /// Provides low level access functionalities for the connected USB device. This is useful if there is not already a predefined driver for that device.
     /// </summary>
     /// <remarks>
-    /// Open it with the DeviceName of an Unknown device from <c>UsbHostController</c> ("/dev/bus/usb/001/005").
+    /// Open it with the DeviceName of an Unknown device from <c>UsbHostController</c>.
     /// An interface that a driver of the board has is taken from it while the program uses it, and
     /// given back when the device is disposed.
     /// </remarks>
@@ -19,7 +19,8 @@ namespace GHIElectronics.Endpoint.Devices.UsbHost {
     /// </code>
     /// </example>
     public unsafe class RawDevice : BaseDevice {
-        /// <summary>Opens the device that UsbHostController reported ("/dev/bus/usb/001/005").</summary>
+        // deviceName is /dev/bus/usb/BBB/DDD (usbfs).
+        /// <summary>Opens the device that UsbHostController reported.</summary>
         public RawDevice(string deviceName) : base(deviceName, DeviceType.Unknown) {
         }
 

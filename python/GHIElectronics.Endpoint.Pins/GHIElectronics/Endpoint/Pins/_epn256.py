@@ -331,9 +331,9 @@ class EPN256:
 
         @staticmethod
         def GetChipId(pin):
-            """Linux gpiochip number for the pin, as exposed under
-            /dev/gpiochipN and /sys/class/gpio/gpiochipN. On EPN256 each
-            port is its own gpiochip (A..N = 0..13)."""
+            # The gpiochip number (/dev/gpiochipN, /sys/class/gpio/gpiochipN).
+            """The number of the GPIO controller the pin belongs to.
+            On EPN256 each port is its own controller (A..N = 0..13)."""
             return pin // 16
 
         @staticmethod
@@ -349,9 +349,9 @@ class EPN256:
     # every peripheral node, so the kernel never mux's a pin for us.
 
     class Spi:
-        """MA35D1 SPI controllers. Initialize modprobes spi-ma35d1-spi + spidev
-        so /dev/spidev<N>.0 appears for userspace, and mux's the bus's four
-        pins. Mirrors .NET's EPN256.Spi.
+        # Initialize modprobes spi-ma35d1-spi + spidev so /dev/spidev<N>.0 appears.
+        """MA35D1 SPI controllers. Initialize connects the bus's four pins
+        and gets the bus ready. Mirrors .NET's EPN256.Spi.
 
             SpiController.Initialize(EPN256.Spi.Spi0)
         """
@@ -416,8 +416,9 @@ class EPN256:
                     cls._module_loaded = False
 
     class I2c:
-        """MA35D1 I2C buses. Initialize modprobes i2c-ma35d1 and mux's the
-        bus's SCL / SDA pins. Mirrors .NET's EPN256.I2c."""
+        # Initialize modprobes i2c-ma35d1.
+        """MA35D1 I2C buses. Initialize connects the bus's
+        SCL / SDA pins. Mirrors .NET's EPN256.I2c."""
         I2c1 = 1
         I2c2 = 2
         I2c3 = 3
@@ -557,8 +558,8 @@ class EPN256:
 
         @classmethod
         def Initialize(cls, pin):
-            """Loads the EPWM driver so /sys/class/pwm/pwmchipN appears for
-            the pin's controller, and mux's the pin to its channel."""
+            # Loads the EPWM driver so /sys/class/pwm/pwmchipN appears.
+            """Gets the pin's PWM controller ready and connects the pin to its channel."""
             controller, _channel, mfp = cls._get(pin)
             with cls._gate:
                 if not cls._module_loaded:
@@ -594,7 +595,8 @@ class EPN256:
 
         @classmethod
         def GetChipId(cls, pin):
-            """The PWM chip of the pin's controller (/sys/class/pwm/pwmchipN),
+            # The pwmchip number (/sys/class/pwm/pwmchipN).
+            """The PWM chip of the pin's controller,
             for the standard PwmChannel constructor. Only valid after Initialize."""
             controller, _channel, _mfp = cls._get(pin)
             chip = cls._try_get_chip_id(controller)
@@ -630,9 +632,9 @@ class EPN256:
             return None
 
     class Can:
-        """MA35D1 CAN interfaces (Bosch M_CAN). Initialize modprobes
-        m_can_platform and brings the SocketCAN interface up at the given
-        bitrate. Mirrors .NET's EPN256.Can."""
+        # Initialize modprobes m_can_platform and brings the SocketCAN interface up.
+        """MA35D1 CAN interfaces (Bosch M_CAN). Initialize connects
+        the TX/RX pins and brings the interface up at the given bitrate. Mirrors .NET's EPN256.Can."""
         Can0 = "can0"
         Can1 = "can1"
 
@@ -767,9 +769,9 @@ class EPN256:
 
         @classmethod
         def UnInitialize(cls, device):
-            """Puts the port's pins back to free GPIO. The driver stays bound:
-            unbinding would delete /dev/ttySN for every other process on the
-            board until the next boot, and .NET does not unbind either."""
+            # The driver stays bound: unbinding would delete /dev/ttySN for every other process until the next boot.
+            """Puts the port's pins back to free GPIO. The port itself stays
+            set up, as in .NET."""
             if device not in cls._device_name:
                 return
             with cls._gate:
@@ -905,8 +907,8 @@ class EPN256:
         """The analog inputs, for GHIElectronics.Endpoint.Devices.Adc's
         AdcController. MA35D1's EADC0 is the general-purpose 12-bit ADC, 8
         channels on PB0..PB7. The resistive touchscreen uses a separate ADC,
-        so the whole EADC range is free for application code. No modprobe
-        needed (the controller is bundled). Mirrors .NET's EPN256.Adc."""
+        so the whole EADC range is free for application code.
+        Mirrors .NET's EPN256.Adc."""
 
         class Pin:
             """The pins with an analog input (the EADC0 channel is in the comment)"""
