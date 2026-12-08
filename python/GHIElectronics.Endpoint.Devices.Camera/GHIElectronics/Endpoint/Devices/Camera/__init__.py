@@ -1,13 +1,17 @@
-"""Camera of Endpoint.
+"""Cameras of Endpoint.
 
-UsbCamera: any USB Video Class webcam (the DeviceName of a Webcam from
-UsbHostController). Pictures come as JPEG files, whether the camera sends
+Camera: what every camera does, whatever it is connected to. Pictures and
+streamed frames come as JPEG. Webcam: a USB webcam, any USB Video Class
+camera (the DeviceName of a Webcam from UsbHostController), whether it sends
 MJPEG or raw YUYV pictures:
 
-    from GHIElectronics.Endpoint.Devices.Camera import UsbCamera
+    from GHIElectronics.Endpoint.Devices.Camera import Webcam
 
-    with UsbCamera(e.DeviceName) as camera:
+    with Webcam(e.DeviceName) as camera:
         camera.Capture("/media/usb0/photo.jpg")      # a JPEG
+
+A program written against Camera works with any camera, so changing the
+camera changes only the line that creates it.
 """
 
 import ctypes
@@ -17,7 +21,7 @@ from enum import IntEnum
 from GHIElectronics.Endpoint.Core._event import Event
 from GHIElectronics.Endpoint.Core._native import CameraFrameCallback, UnpluggedCallback, native
 
-__all__ = ["UsbCamera", "CameraControl", "CameraControlValue", "CameraFormat", "CameraPixelFormat",
+__all__ = ["Camera", "Webcam", "CameraControl", "CameraControlValue", "CameraFormat", "CameraPixelFormat",
            "FrameReceivedEventArgs"]
 
 
@@ -106,34 +110,148 @@ class _EventProperty:
             raise TypeError("Use += and -= to add and remove an event handler")
 
 
-class UsbCamera:
-    """A webcam: any USB Video Class camera, opened with the DeviceName of a Webcam
-    from UsbHostController ("/dev/video0"; the number can change when it is
-    plugged in again). The first picture waits until the camera's automatic
-    exposure has settled (about a second); while pictures are taken the camera
-    keeps running, so the next ones come at once. At first the size is 640x480.
+class Camera:
+    """A camera: what every camera does, whatever it is connected to. Pictures and
+    streamed frames come as JPEG.
 
-        with UsbCamera(e.DeviceName) as camera:
+    Webcam is the USB webcam. A program written against Camera works with any of
+    them. A camera driver (for example, for a camera chip that is not a webcam)
+    derives from this class, calls Camera.__init__(self), implements the members
+    that raise NotImplementedError here, and raises frames with OnFrameReceived.
+
+        camera = Webcam(e.DeviceName)
+        camera.SetResolution(1280, 720)
+        camera.Capture("/media/usb0/photo.jpg")
+
+        camera.FrameReceived += lambda sender, frame: send_to_browser(frame.Jpeg)
+        camera.StartStreaming()
+    """
+
+    FrameReceived = _EventProperty("_frame_event")
+    """A frame while streaming, on the camera's own thread: handler(sender, e) with e.Jpeg (bytes), e.Width, e.Height"""
+
+    def __init__(self):
+        self._frame_event = Event()
+
+    def OnFrameReceived(self, jpeg, width, height):
+        """Raises FrameReceived with the frame (a JPEG, as bytes or a bytes-like object),
+        for camera classes that derive from this one. Nothing is copied when no
+        handler is attached."""
+        if len(self._frame_event):
+            self._frame_event(self, FrameReceivedEventArgs(bytes(jpeg), width, height))
+
+    @property
+    def Name(self):
+        """The camera's name ("USB 2.0 Camera: USB Camera")"""
+        raise NotImplementedError
+
+    @property
+    def SupportedFormats(self):
+        """The sizes the camera has, with what it sends for each"""
+        raise NotImplementedError
+
+    @property
+    def Width(self):
+        """The picture width in use"""
+        raise NotImplementedError
+
+    @property
+    def Height(self):
+        """The picture height in use"""
+        raise NotImplementedError
+
+    @property
+    def PixelFormat(self):
+        """What the camera sends for the size in use"""
+        raise NotImplementedError
+
+    @property
+    def FrameRate(self):
+        """The frame rate in use (frames per second)"""
+        raise NotImplementedError
+
+    @property
+    def JpegQuality(self):
+        """The JPEG quality (1 to 100) of pictures the library makes from raw pictures (85 at first)"""
+        raise NotImplementedError
+
+    @JpegQuality.setter
+    def JpegQuality(self, value):
+        raise NotImplementedError
+
+    @property
+    def IsStreaming(self):
+        """Whether StartStreaming is on"""
+        raise NotImplementedError
+
+    @property
+    def SupportedControls(self):
+        """The controls this camera has"""
+        raise NotImplementedError
+
+    def SetResolution(self, width, height=None, frameRate=0):
+        """A size the camera has: SetResolution(1280, 720), or one of SupportedFormats as
+        it is: SetResolution(format). frameRate 0: the camera's highest for that size."""
+        raise NotImplementedError
+
+    def Capture(self, path=None, timeout=5000):
+        """Takes a picture: a JPEG (bytes), or saved in a file when a path is given. A
+        TimeoutException if the camera sends none in timeout milliseconds."""
+        raise NotImplementedError
+
+    def StartStreaming(self):
+        """Every frame comes as a JPEG in FrameReceived"""
+        raise NotImplementedError
+
+    def StopStreaming(self):
+        """FrameReceived no longer fires; a frame being delivered finishes first"""
+        raise NotImplementedError
+
+    def GetControl(self, control):
+        """A control's range and value; a NotSupportedException if the camera does not have it"""
+        raise NotImplementedError
+
+    def SetControl(self, control, value):
+        """Sets a control, in the camera's own units (GetControl gives its range)"""
+        raise NotImplementedError
+
+    def Dispose(self):
+        """Stops the camera (a frame being delivered finishes first) and closes it"""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exception):
+        self.Dispose()
+
+
+class Webcam(Camera):
+    """A USB webcam: any USB Video Class camera, opened with the DeviceName of a
+    Webcam from UsbHostController (the name can change when it is plugged in
+    again). The first picture waits until the camera's automatic exposure has
+    settled (about a second); while pictures are taken the camera keeps running,
+    so the next ones come at once. At first the size is 640x480.
+
+        with Webcam(e.DeviceName) as camera:
             camera.SetResolution(1280, 720)
             camera.Capture("/media/usb0/photo.jpg")
 
             camera.FrameReceived += lambda sender, frame: send_to_browser(frame.Jpeg)
             camera.StartStreaming()
 
-    The events come on the camera's own thread. A camera stays alive until it is disposed.
+    The events come on the camera's own thread. A webcam stays alive until it is disposed.
     """
 
-    FrameReceived = _EventProperty("_frame_event")
-    """A frame while streaming: handler(sender, e) with e.Jpeg (bytes), e.Width, e.Height"""
     Disconnected = _EventProperty("_disconnected_event")
-    """The camera was unplugged: handler(sender, e)"""
+    """The webcam was unplugged: handler(sender, e)"""
 
     def __init__(self, deviceName):
-        self._frame_event = Event()
+        Camera.__init__(self)
         self._disconnected_event = Event()
         self._handle = None
         self._streaming = False
         self.DeviceName = str(deviceName)
+        """What the webcam was opened with: the DeviceName of its UsbHostController event"""
         # The callbacks are kept: the library calls them
         self._frame_callback = CameraFrameCallback(self._frame)
         self._unplugged_callback = UnpluggedCallback(lambda context: self._disconnected_event(self, None))
@@ -144,19 +262,17 @@ class UsbCamera:
         native.keep_alive(self)
         name, connected, count = ctypes.create_string_buffer(256), native.out_int(), native.out_int()
         native.camera_info(handle, name, len(name), native.ref(connected), native.ref(count))
-        self.Name = name.value.decode(errors="replace")
-        """The camera's name ("USB 2.0 Camera: USB Camera")"""
+        self._name = name.value.decode(errors="replace")
         formats = []
         for index in range(count.value):
             width, height, pixel, rate = (native.out_int() for _ in range(4))
             native.camera_format(handle, index, native.ref(width), native.ref(height), native.ref(pixel), native.ref(rate))
             formats.append(CameraFormat(width.value, height.value, CameraPixelFormat(pixel.value), rate.value))
-        self.SupportedFormats = tuple(formats)
-        """The sizes the camera has, with what it sends for each"""
+        self._formats = tuple(formats)
 
     def _h(self):
         if self._handle is None:
-            raise native.disposed("UsbCamera")
+            raise native.disposed("Webcam")
         return self._handle
 
     def _frame(self, context, jpeg, length, width, height):
@@ -164,7 +280,18 @@ class UsbCamera:
             self._frame_event(self, FrameReceivedEventArgs(ctypes.string_at(jpeg, length), width, height))
 
     @property
+    def Name(self):
+        """The camera's name ("USB 2.0 Camera: USB Camera")"""
+        return self._name
+
+    @property
+    def SupportedFormats(self):
+        """The sizes the webcam has, with what it sends for each"""
+        return self._formats
+
+    @property
     def Connected(self):
+        """True while the webcam is plugged in"""
         if self._handle is None:
             return False
         connected, count = native.out_int(), native.out_int()
@@ -208,9 +335,9 @@ class UsbCamera:
         return self._streaming
 
     def SetResolution(self, width, height=None, frameRate=0):
-        """A size the camera has: SetResolution(1280, 720) (MJPEG if the camera has it at that size,
+        """A size the webcam has: SetResolution(1280, 720) (MJPEG if the webcam has it at that size,
         else YUYV), or one of SupportedFormats as it is: SetResolution(format). frameRate 0: the
-        camera's highest for that size."""
+        webcam's highest for that size."""
         if isinstance(width, CameraFormat):
             if height is not None:
                 frameRate = height
@@ -220,7 +347,7 @@ class UsbCamera:
 
     def Capture(self, path=None, timeout=5000):
         """Takes a picture: a JPEG (bytes), or saved in a file when a path is given. A
-        TimeoutException if the camera sends none in timeout milliseconds."""
+        TimeoutException if the webcam sends none in timeout milliseconds."""
         data, length = ctypes.POINTER(ctypes.c_uint8)(), native.out_int()
         native.camera_capture(self._h(), int(timeout), ctypes.byref(data), native.ref(length))
         try:
@@ -239,6 +366,7 @@ class UsbCamera:
         self._streaming = True
 
     def StopStreaming(self):
+        """FrameReceived no longer fires; a frame being delivered finishes first"""
         native.camera_stop_streaming(self._h())
         self._streaming = False
 
@@ -250,11 +378,11 @@ class UsbCamera:
 
     @property
     def SupportedControls(self):
-        """The controls this camera has"""
+        """The controls this webcam has"""
         return [control for control in CameraControl if self._get(control) is not None]
 
     def GetControl(self, control):
-        """A control's range and value; a NotSupportedException if the camera does not have it"""
+        """A control's range and value; a NotSupportedException if the webcam does not have it"""
         value = self._get(control)
         if value is None:
             from GHIElectronics.Endpoint.Core import NotSupportedException
@@ -262,22 +390,16 @@ class UsbCamera:
         return value
 
     def SetControl(self, control, value):
-        """Sets a control, in the camera's own units (GetControl gives its range)"""
+        """Sets a control, in the webcam's own units (GetControl gives its range)"""
         native.camera_set_control(self._h(), int(control), int(value))
 
     def Dispose(self):
-        """Stops the camera (a frame being delivered finishes first) and closes it"""
+        """Stops the webcam (a frame being delivered finishes first) and closes it"""
         if self._handle is not None:
             native.camera_close(self._handle)
             self._handle = None
             self._streaming = False
             native.let_go(self)
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exception):
-        self.Dispose()
-
     def __repr__(self):
-        return f"UsbCamera({self.DeviceName!r})"
+        return f"Webcam({self.DeviceName!r})"

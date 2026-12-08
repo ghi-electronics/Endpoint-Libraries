@@ -308,6 +308,18 @@ class ParallelDisplayController(DisplayController):
 
         target_bytes_per_pixel = self._target_bpp // 8
         row_bytes = width * target_bytes_per_pixel
+        if format_ == PixelFormat.Format16bppRgb565 and self._target_bpp == 16:
+            # Same layout as the panel: copy as it is, in one go when the rows
+            # are back to back in the framebuffer too
+            source = memoryview(pixels)
+            if x == 0 and row_bytes == self._stride:
+                at = y * self._stride
+                self._fb[at:at + row_bytes * height] = source[:row_bytes * height]
+                return
+            for r in range(height):
+                at = (y + r) * self._stride + x * 2
+                self._fb[at:at + row_bytes] = source[r * source_stride:r * source_stride + row_bytes]
+            return
         row = bytearray(row_bytes)
         for r in range(height):
             src = pixels[r * source_stride : r * source_stride + source_stride]

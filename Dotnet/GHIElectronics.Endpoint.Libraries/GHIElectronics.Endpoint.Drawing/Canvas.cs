@@ -79,14 +79,10 @@ namespace GHIElectronics.Endpoint.Drawing {
                 case PixelFormat.Monochrome:
                     Array.Fill(this.buffer, (byte)((color.R | color.G | color.B) != 0 ? 0xFF : 0x00));
                     break;
-                case PixelFormat.Rgb565: {
-                    ushort px = ToRgb565(color);
-                    for (int i = 0; i < this.buffer.Length; i += 2) {
-                        this.buffer[i]     = (byte)px;
-                        this.buffer[i + 1] = (byte)(px >> 8);
-                    }
+                case PixelFormat.Rgb565:
+                    // Little-endian, as the buffer stores each pixel (low byte first)
+                    System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ushort>(this.buffer.AsSpan()).Fill(ToRgb565(color));
                     break;
-                }
                 case PixelFormat.Rgb888:
                     for (int i = 0; i < this.buffer.Length; i += 3) {
                         this.buffer[i]     = color.R;
@@ -171,8 +167,20 @@ namespace GHIElectronics.Endpoint.Drawing {
 
         /// <summary>Fill a rectangle.</summary>
         public void FillRectangle(int x, int y, int width, int height, Color color) {
-            for (int yy = y; yy < y + height; yy++)
-                for (int xx = x; xx < x + width; xx++)
+            ObjectDisposedException.ThrowIf(this.disposed, this);
+            int x0 = Math.Max(0, x), y0 = Math.Max(0, y);
+            int x1 = Math.Min(this.Width, x + width), y1 = Math.Min(this.Height, y + height);
+            if (x0 >= x1 || y0 >= y1) return;
+            if (this.PixelFormat == PixelFormat.Rgb565) {
+                // A whole row at a time (little-endian, as the buffer stores each pixel)
+                var pixels = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ushort>(this.buffer.AsSpan());
+                ushort px = ToRgb565(color);
+                for (int yy = y0; yy < y1; yy++)
+                    pixels.Slice(yy * this.Width + x0, x1 - x0).Fill(px);
+                return;
+            }
+            for (int yy = y0; yy < y1; yy++)
+                for (int xx = x0; xx < x1; xx++)
                     SetPixel(xx, yy, color);
         }
 
@@ -285,12 +293,12 @@ namespace GHIElectronics.Endpoint.Drawing {
                 Libendpoint.Check(Libendpoint.ImageDecode(src, fileBytes.Length, out pixels, out w, out h));
             }
             try {
-                // Hand the decoded RGB888 buffer to the lower-level DrawImage
-                // overload. One extra copy, but keeps the fast path (already
-                // decoded pixels) first-class for callers that need it.
-                var managed = new byte[w * h * 3];
-                System.Runtime.InteropServices.Marshal.Copy((nint)pixels, managed, 0, managed.Length);
-                DrawImage(managed, x, y, w, h, PixelFormat.Rgb888);
+                if (this.PixelFormat != PixelFormat.Rgb565) {
+                    throw new NotSupportedException(
+                        $"DrawImage into a {this.PixelFormat} canvas is not implemented in the managed prototype (Rgb565 target only).");
+                }
+                // Straight from the decoder's buffer into the canvas, converted natively
+                BlitRgb888(pixels, x, y, w, h);
             }
             finally {
                 Libendpoint.ImageFree(pixels);
@@ -335,21 +343,35 @@ namespace GHIElectronics.Endpoint.Drawing {
             int srcStride = width * srcBpp;
             int dstStride = this.Width * 2;
 
+            if (format == PixelFormat.Rgb888) {
+                fixed (byte* source = pixels) {
+                    BlitRgb888(source, x, y, width, height);
+                }
+                return;
+            }
             for (int row = 0; row < clipH; row++) {
                 int srcRow = (srcY + row) * srcStride + srcX * srcBpp;
                 int dstRow = (dstY + row) * dstStride + dstX * 2;
-                if (format == PixelFormat.Rgb565) {
-                    System.Buffer.BlockCopy(pixels, srcRow, this.buffer, dstRow, clipW * 2);
-                }
-                else {
-                    for (int col = 0; col < clipW; col++) {
-                        byte r = pixels[srcRow + col * 3 + 0];
-                        byte g = pixels[srcRow + col * 3 + 1];
-                        byte b = pixels[srcRow + col * 3 + 2];
-                        ushort px = (ushort)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
-                        this.buffer[dstRow + col * 2 + 0] = (byte)px;
-                        this.buffer[dstRow + col * 2 + 1] = (byte)(px >> 8);
-                    }
+                System.Buffer.BlockCopy(pixels, srcRow, this.buffer, dstRow, clipW * 2);
+            }
+        }
+
+        // RGB888 pixels (width x height) into this Rgb565 canvas at (x, y),
+        // clipped, one row per native call: libendpoint converts a 640x480
+        // frame in a few milliseconds.
+        private void BlitRgb888(byte* pixels, int x, int y, int width, int height) {
+            int srcX = Math.Max(0, -x);
+            int srcY = Math.Max(0, -y);
+            int dstX = x + srcX;
+            int dstY = y + srcY;
+            int clipW = Math.Min(width  - srcX, this.Width  - dstX);
+            int clipH = Math.Min(height - srcY, this.Height - dstY);
+            if (clipW <= 0 || clipH <= 0) return;
+            fixed (byte* destination = this.buffer) {
+                for (int row = 0; row < clipH; row++) {
+                    byte* source = pixels + ((long)(srcY + row) * width + srcX) * 3;
+                    byte* target = destination + ((long)(dstY + row) * this.Width + dstX) * 2;
+                    Libendpoint.Check(Libendpoint.ImageRgb888ToRgb565(source, clipW, target));
                 }
             }
         }

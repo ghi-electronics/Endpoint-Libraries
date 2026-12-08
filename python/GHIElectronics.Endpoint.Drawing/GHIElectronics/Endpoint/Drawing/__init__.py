@@ -220,6 +220,7 @@ class Canvas:
         self.Height = int(height)
         self.PixelFormat = pixel_format
         self._buffer = bytearray(_byte_count_for(self.Width, self.Height, pixel_format))
+        self._converted = None  # DrawImage's RGB565 rows, kept between calls
         self._disposed = False
 
     @staticmethod
@@ -431,9 +432,12 @@ class Canvas:
             native.image_decode(src, len(data),
                                 ctypes.byref(out_pixels), ctypes.byref(out_w), ctypes.byref(out_h))
             try:
-                byte_count = out_w.value * out_h.value * 3
-                managed = bytes(ctypes.string_at(out_pixels, byte_count))
-                self._blit_pixels(managed, x, y, out_w.value, out_h.value, PixelFormat.Rgb888)
+                if self.PixelFormat != PixelFormat.Rgb565:
+                    raise NotSupportedException(
+                        f"DrawImage into a {self.PixelFormat} canvas is not implemented "
+                        "in the managed prototype (Rgb565 target only).")
+                # Straight from the decoder's buffer into the canvas, converted natively
+                self._blit_rgb888(ctypes.addressof(out_pixels.contents), x, y, out_w.value, out_h.value)
             finally:
                 native.image_free(out_pixels)
             return
@@ -445,6 +449,7 @@ class Canvas:
         """Release the pixel buffer. Idempotent."""
         self._disposed = True
         self._buffer = bytearray()
+        self._converted = None
 
     def __del__(self):
         try: self.Dispose()
@@ -527,17 +532,41 @@ class Canvas:
                 src_off = (src_y + row) * src_stride + src_x * src_bpp
                 dst_off = (dst_y + row) * dst_stride + dst_x * 2
                 buf[dst_off: dst_off + clip_w * 2] = pixels[src_off: src_off + clip_w * 2]
-        else:  # Rgb888
-            for row in range(clip_h):
-                src_off = (src_y + row) * src_stride + src_x * src_bpp
-                dst_off = (dst_y + row) * dst_stride + dst_x * 2
-                for col in range(clip_w):
-                    r = pixels[src_off + col * 3 + 0]
-                    g = pixels[src_off + col * 3 + 1]
-                    b = pixels[src_off + col * 3 + 2]
-                    px = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
-                    buf[dst_off + col * 2 + 0] = px & 0xFF
-                    buf[dst_off + col * 2 + 1] = (px >> 8) & 0xFF
+        else:  # Rgb888: converted natively (a Python loop is seconds per frame)
+            source = (ctypes.c_uint8 * (width * height * 3)).from_buffer_copy(pixels, 0)
+            self._blit_rgb888(ctypes.addressof(source), x, y, width, height)
+
+    def _blit_rgb888(self, address, x, y, width, height):
+        # RGB888 pixels (width x height) at a native address into this Rgb565
+        # canvas at (x, y), clipped. One libendpoint call converts the rows
+        # that show, then plain slice copies place them (a native call per
+        # row costs more than the conversion itself from Python).
+        src_x = max(0, -x)
+        src_y = max(0, -y)
+        dst_x = x + src_x
+        dst_y = y + src_y
+        clip_w = min(width - src_x, self.Width - dst_x)
+        clip_h = min(height - src_y, self.Height - dst_y)
+        if clip_w <= 0 or clip_h <= 0:
+            return
+        pointer = ctypes.POINTER(ctypes.c_uint8)
+        size = width * clip_h * 2
+        converted = self._converted  # kept: frames come one after another
+        if converted is None or len(converted) < size:
+            converted = self._converted = (ctypes.c_uint8 * size)()
+        native.image_rgb888_to_rgb565(ctypes.cast(address + src_y * width * 3, pointer), width * clip_h,
+                                      ctypes.cast(converted, pointer))
+        source = memoryview(converted).cast("B")[:size]
+        buf = self._buffer
+        row_bytes = clip_w * 2
+        if clip_w == width == self.Width:
+            at = dst_y * self.Width * 2
+            buf[at:at + row_bytes * clip_h] = source
+            return
+        for row in range(clip_h):
+            src = (row * width + src_x) * 2
+            dst = ((dst_y + row) * self.Width + dst_x) * 2
+            buf[dst:dst + row_bytes] = source[src:src + row_bytes]
 
     def _stamp_glyph_monochrome(self, glyph, gw, gh, dst_x, dst_y, lit):
         # Stamp an 8-bit grayscale glyph bitmap into a 1bpp Monochrome canvas.
@@ -582,21 +611,29 @@ class Canvas:
         src_r, src_g, src_b = color.R, color.G, color.B
         dst_stride = self.Width * 2
         buf = self._buffer
+        # The glyph as bytes once (indexing a ctypes pointer per pixel is
+        # slow), and each blend worked out once: text sits on few colours.
+        alpha = ctypes.string_at(glyph, gw * gh)
+        full = ((src_r & 0xF8) << 8) | ((src_g & 0xFC) << 3) | (src_b >> 3)
+        full_lo, full_hi = full & 0xFF, full >> 8
+        blended = {}
 
         for row in range(clip_h):
             src_row = (src_y0 + row) * gw + src_x0
             dst_row = (dst_y0 + row) * dst_stride + dst_x0 * 2
             for col in range(clip_w):
-                a = glyph[src_row + col]
+                a = alpha[src_row + col]
                 if a == 0:
                     continue
                 dst_off = dst_row + col * 2
                 if a == 255:
-                    px = ((src_r & 0xF8) << 8) | ((src_g & 0xFC) << 3) | (src_b >> 3)
-                    buf[dst_off]     = px & 0xFF
-                    buf[dst_off + 1] = (px >> 8) & 0xFF
-                else:
-                    old = buf[dst_off] | (buf[dst_off + 1] << 8)
+                    buf[dst_off] = full_lo
+                    buf[dst_off + 1] = full_hi
+                    continue
+                old = buf[dst_off] | (buf[dst_off + 1] << 8)
+                key = (old << 8) | a
+                px = blended.get(key)
+                if px is None:
                     old_r = ((old >> 11) & 0x1F) << 3
                     old_g = ((old >> 5)  & 0x3F) << 2
                     old_b = (old        & 0x1F) << 3
@@ -605,5 +642,6 @@ class Canvas:
                     g = (src_g * a + old_g * inv) // 255
                     b = (src_b * a + old_b * inv) // 255
                     px = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
-                    buf[dst_off]     = px & 0xFF
-                    buf[dst_off + 1] = (px >> 8) & 0xFF
+                    blended[key] = px
+                buf[dst_off] = px & 0xFF
+                buf[dst_off + 1] = px >> 8

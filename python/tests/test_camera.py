@@ -1,4 +1,4 @@
-# Board test of the Python UsbCamera (GHIElectronics.Endpoint.Devices.Camera) with
+# Board test of the Python Webcam (GHIElectronics.Endpoint.Devices.Camera) with
 # a real USB webcam, found the customer way (UsbHostController). Run as root on
 # the board with the packages on the path:
 #
@@ -9,7 +9,7 @@ import time
 
 from GHIElectronics.Endpoint.Core import (ArgumentException, ArgumentOutOfRangeException, DeviceConnectionStatus,
                                           IOException)
-from GHIElectronics.Endpoint.Devices.Camera import UsbCamera, CameraControl, CameraPixelFormat
+from GHIElectronics.Endpoint.Devices.Camera import Camera, Webcam, CameraControl, CameraPixelFormat
 from GHIElectronics.Endpoint.Devices.UsbHost import DeviceType, UsbHostController
 
 failures = 0
@@ -36,7 +36,8 @@ usb.Dispose()
 if not found:
     sys.exit("FAIL  no webcam plugged in")
 
-camera = UsbCamera(found[0])
+camera = Webcam(found[0])
+check(isinstance(camera, Camera), "a Webcam is a Camera")
 check(len(camera.SupportedFormats) > 0, f"{camera!r} '{camera.Name}': {camera.SupportedFormats}")
 check((camera.Width, camera.Height) == (640, 480), f"at first {camera.Width}x{camera.Height} {camera.PixelFormat.name} {camera.FrameRate} fps")
 t = time.monotonic()

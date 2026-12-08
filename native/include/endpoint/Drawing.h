@@ -325,8 +325,24 @@ public:
 
     // Fill a rectangle.
     void FillRectangle(int x, int y, int width, int height, Color color) {
-        for (int yy = y; yy < y + height; ++yy)
-            for (int xx = x; xx < x + width; ++xx)
+        const int x0 = std::max(0, x), y0 = std::max(0, y);
+        const int x1 = std::min(this->width_, x + width), y1 = std::min(this->height_, y + height);
+        if (x0 >= x1 || y0 >= y1) return;
+        if (this->format_ == PixelFormat::Rgb565) {
+            // A whole row at a time, without SetPixel's checks per pixel
+            const uint16_t px = detail::ToRgb565(color);
+            const uint8_t low = static_cast<uint8_t>(px & 0xFF), high = static_cast<uint8_t>(px >> 8);
+            for (int yy = y0; yy < y1; ++yy) {
+                uint8_t* row = this->buffer_.data() + (static_cast<size_t>(yy) * this->width_ + x0) * 2;
+                for (int xx = 0; xx < x1 - x0; ++xx) {
+                    row[xx * 2] = low;
+                    row[xx * 2 + 1] = high;
+                }
+            }
+            return;
+        }
+        for (int yy = y0; yy < y1; ++yy)
+            for (int xx = x0; xx < x1; ++xx)
                 SetPixel(xx, yy, color);
     }
 

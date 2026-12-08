@@ -4,15 +4,12 @@
 
   <PropertyGroup>
     <PackageId>GHIElectronics.Endpoint.Devices.Camera</PackageId>
-    <Description>USB webcams, parallel-port cameras (DCMI), and shared camera settings and image conversion for Endpoint.</Description>
-    <Nullable>disable</Nullable>
+    <Description>Cameras for Endpoint: the Camera base class and USB webcams (Webcam), with pictures and streamed frames as JPEG.</Description>
+    <Nullable>enable</Nullable>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\GHIElectronics.Endpoint.Core\GHIElectronics.Endpoint.Core.csproj" />
-    <!-- DcmiController is EPM815-only (parallel DCMI pins only bonded there);
-         depends on the single Pins package for EPM815.Dcmi.PinSettings + EPM815.Gpio. -->
-    <ProjectReference Include="..\GHIElectronics.Endpoint.Pins\GHIElectronics.Endpoint.Pins.csproj" />
   </ItemGroup>
 
 </Project>

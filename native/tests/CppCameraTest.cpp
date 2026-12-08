@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -48,13 +49,18 @@ int main() {
         return 1;
     }
 
-    auto camera = std::make_unique<Camera::UsbCamera>(webcam);
+    auto camera = std::make_unique<Camera::Webcam>(webcam);
     Check(!camera->SupportedFormats().empty(), "Camera " + camera->DeviceName() + " '" + camera->Name() + "': " +
                                                    std::to_string(camera->SupportedFormats().size()) + " formats");
     auto t = std::chrono::steady_clock::now();
     auto jpeg = camera->Capture();
     double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
     Check(Valid(jpeg) && took > 0.5, "first picture: " + std::to_string(jpeg.size()) + " bytes in " + std::to_string(took) + " s");
+    camera->Capture(std::string("/tmp/cpp-camera.jpg"));   // Webcam keeps the parent's Capture(path)
+    Camera::Camera& any = *camera;                          // through the parent class
+    jpeg = any.Capture();
+    Check(Valid(jpeg) && std::ifstream("/tmp/cpp-camera.jpg", std::ios::binary | std::ios::ate).tellg() > 1000,
+          "Capture(path), and Capture() through Camera&: " + std::to_string(jpeg.size()) + " bytes");
     camera->SetResolution(1280, 720);
     jpeg = camera->Capture();
     Check(Valid(jpeg) && camera->Width() == 1280, "1280x720: " + std::to_string(jpeg.size()) + " bytes");
@@ -69,7 +75,7 @@ int main() {
     camera->SetResolution(640, 480);
     std::atomic<int> frames = 0;
     std::atomic<bool> good = true;
-    camera->FrameReceived += [&](Camera::UsbCamera&, const Camera::FrameReceivedEventArgs& e) {
+    camera->FrameReceived += [&](Camera::Camera&, const Camera::FrameReceivedEventArgs& e) {
         frames++;
         if (!Valid(e.Jpeg()) || e.Width() != 640) good = false;
     };

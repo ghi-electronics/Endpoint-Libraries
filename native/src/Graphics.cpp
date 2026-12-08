@@ -1,4 +1,5 @@
-// C API over stb_image (JPG/PNG/BMP/GIF/TGA decode) and stb_truetype
+// C API over stb_image (JPG/PNG/BMP/GIF/TGA decode; JPEG goes through the
+// firmware's libjpeg-turbo when it has one) and stb_truetype
 // (TTF parse + glyph rasterization). Exposed to the .NET / Python / C++
 // wrappers as endpoint_image_* and endpoint_font_* so customers hand us raw
 // file bytes and never see "convert to RGB565 first" — the library handles
@@ -13,7 +14,10 @@
 //                             FontHandle; the caller's buffer can be
 //                             released as soon as init returns.
 
+#include <dlfcn.h>
+
 #include <cstdint>
+#include <cstdlib>
 #include <vector>
 
 #include "CApi.h"
@@ -33,6 +37,70 @@ struct FontHandle {
     stbtt_fontinfo info;
 };
 
+// JPEG through the firmware's libjpeg-turbo (ARM NEON): about four times
+// faster than stb_image, which matters for camera frames on a screen. It is
+// dlopen'd, so a firmware without it (or a JPEG it rejects) falls back to
+// stb_image. The TurboJPEG 2 API, which libjpeg-turbo 3 still has.
+class TurboJpeg {
+public:
+    static TurboJpeg& Get() {
+        static TurboJpeg instance;
+        return instance;
+    }
+
+    // An RGB888 buffer from malloc (freed by endpoint_image_free), or nullptr
+    uint8_t* Decode(const uint8_t* data, int length, int& width, int& height) {
+        if (decompress_ == nullptr) {
+            return nullptr;
+        }
+        thread_local struct Handle {
+            void* value = nullptr;
+            ~Handle() {
+                if (value != nullptr && TurboJpeg::Get().destroy_ != nullptr) TurboJpeg::Get().destroy_(value);
+            }
+        } handle;
+        if (handle.value == nullptr && (handle.value = init_()) == nullptr) {
+            return nullptr;
+        }
+        int subsampling = 0, colorspace = 0;
+        if (header_(handle.value, data, static_cast<unsigned long>(length), &width, &height, &subsampling,
+                    &colorspace) != 0 ||
+            width <= 0 || height <= 0) {
+            return nullptr;
+        }
+        auto* pixels = static_cast<uint8_t*>(std::malloc(static_cast<size_t>(width) * height * 3));
+        if (pixels == nullptr) {
+            return nullptr;
+        }
+        constexpr int Rgb = 0;  // TJPF_RGB
+        if (decompress_(handle.value, data, static_cast<unsigned long>(length), pixels, width, 0, height, Rgb, 0) != 0) {
+            std::free(pixels);
+            return nullptr;
+        }
+        return pixels;
+    }
+
+private:
+    TurboJpeg() {
+        void* library = dlopen("libturbojpeg.so.0", RTLD_NOW | RTLD_LOCAL);
+        if (library == nullptr) {
+            return;
+        }
+        init_ = reinterpret_cast<decltype(init_)>(dlsym(library, "tjInitDecompress"));
+        header_ = reinterpret_cast<decltype(header_)>(dlsym(library, "tjDecompressHeader3"));
+        destroy_ = reinterpret_cast<decltype(destroy_)>(dlsym(library, "tjDestroy"));
+        auto decompress = reinterpret_cast<decltype(decompress_)>(dlsym(library, "tjDecompress2"));
+        if (init_ != nullptr && header_ != nullptr && destroy_ != nullptr) {
+            decompress_ = decompress;  // only when all four are there
+        }
+    }
+
+    void* (*init_)() = nullptr;
+    int (*header_)(void*, const unsigned char*, unsigned long, int*, int*, int*, int*) = nullptr;
+    int (*decompress_)(void*, const unsigned char*, unsigned long, unsigned char*, int, int, int, int, int) = nullptr;
+    int (*destroy_)(void*) = nullptr;
+};
+
 }  // namespace
 
 // ----------------------------------------------------------------- image
@@ -44,6 +112,14 @@ ENDPOINT_API int endpoint_image_decode(const uint8_t* data, int length,
             throw EndpointError(ErrorKind::Argument, "image bytes are empty");
         }
         int w = 0, h = 0, channels = 0;
+        if (length > 2 && data[0] == 0xFF && data[1] == 0xD8) {
+            if (uint8_t* turbo = TurboJpeg::Get().Decode(data, length, w, h)) {
+                *pixels = turbo;
+                *width = w;
+                *height = h;
+                return;
+            }
+        }
         unsigned char* result = stbi_load_from_memory(data, length, &w, &h, &channels, 3);
         if (result == nullptr) {
             const char* why = stbi_failure_reason();

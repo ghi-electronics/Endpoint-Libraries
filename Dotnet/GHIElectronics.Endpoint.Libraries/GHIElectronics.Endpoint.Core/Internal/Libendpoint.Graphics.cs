@@ -12,6 +12,9 @@ namespace GHIElectronics.Endpoint.Core.Internal {
         [LibraryImport(Library, EntryPoint = "endpoint_image_free")]
         public static partial void ImageFree(byte* pixels);
 
+        [LibraryImport(Library, EntryPoint = "endpoint_image_rgb888_to_rgb565")]
+        public static partial int ImageRgb888ToRgb565(byte* source, int pixelCount, byte* destination);
+
         [LibraryImport(Library, EntryPoint = "endpoint_font_init")]
         public static partial int FontInit(byte* ttfData, int length, out nint handle);
 

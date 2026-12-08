@@ -247,7 +247,7 @@ namespace GHIElectronics.Endpoint.Core.Internal {
         [LibraryImport(Library, EntryPoint = "endpoint_mp3_close")]
         public static partial int Mp3Close(nint decoder);
 
-        // Webcams (UsbCamera, GHIElectronics.Endpoint.Devices.Camera): frame (context, jpeg, length, width, height) and
+        // Webcams (Webcam, GHIElectronics.Endpoint.Devices.Camera): frame (context, jpeg, length, width, height) and
         // unplugged (context) run on the camera's own threads
 
         [LibraryImport(Library, EntryPoint = "endpoint_camera_open", StringMarshalling = StringMarshalling.Utf8)]

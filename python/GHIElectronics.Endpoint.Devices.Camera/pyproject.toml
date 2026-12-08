@@ -9,7 +9,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "GHIElectronics.Endpoint.Devices.Camera"
 version = "0.5.7"
-description = "USB webcams and shared camera types for GHI Electronics Endpoint."
+description = "Cameras for GHI Electronics Endpoint: the Camera base class and USB webcams (Webcam)."
 authors = [{ name = "GHI Electronics, LLC", email = "support@ghielectronics.com" }]
 license = "MIT"
 readme = "README.md"
