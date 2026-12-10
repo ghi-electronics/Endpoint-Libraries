@@ -1,5 +1,6 @@
 #include "Epm815.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -10,6 +11,7 @@
 #include "Errors.h"
 #include "KernelModules.h"
 #include "PeripheralPins.h"
+#include "PinReservations.h"
 #include "Pins.h"
 #include "SystemCommands.h"
 
@@ -196,6 +198,52 @@ void UnInitialize(int bus) { PeripheralPins::Disconnect(Get(bus).name); }
 
 }  // namespace Spi
 
+// ---------------------------------------------------------------- Timers
+
+// Who uses each timer: PWM outputs share their timer, a DigitalSignal needs
+// its timer alone
+namespace Timers {
+
+namespace {
+
+struct Use {
+    bool alone = false;
+    std::vector<std::string> owners;
+};
+
+std::mutex gate;
+std::map<int, Use> uses;
+
+}  // namespace
+
+void Take(int timer, const std::string& owner, bool alone, int pin) {
+    std::lock_guard lock(gate);
+    auto& use = uses[timer];
+    if (std::find(use.owners.begin(), use.owners.end(), owner) != use.owners.end()) {
+        return;
+    }
+    if (!use.owners.empty() && (alone || use.alone)) {
+        ThrowInvalidOperation("Pin " + Pins::Name(pin) + " shares a timer with " + use.owners.front() +
+                              ", which is in use");
+    }
+    use.alone = alone;
+    use.owners.push_back(owner);
+}
+
+void Give(int timer, const std::string& owner) {
+    std::lock_guard lock(gate);
+    auto found = uses.find(timer);
+    if (found == uses.end()) {
+        return;
+    }
+    std::erase(found->second.owners, owner);
+    if (found->second.owners.empty()) {
+        uses.erase(found);
+    }
+}
+
+}  // namespace Timers
+
 // ---------------------------------------------------------------- PWM
 
 namespace Pwm {
@@ -242,12 +290,20 @@ std::string Owner(int pin) { return "PWM " + Pins::Name(pin); }
 
 void Initialize(int pin) {
     const auto& o = Get(pin);
-    PeripheralPins::Connect(Owner(pin), {{pin, o.alternate}});
+    Timers::Take(o.timer, Owner(pin), false, pin);
+    try {
+        PeripheralPins::Connect(Owner(pin), {{pin, o.alternate}});
+    }
+    catch (...) {
+        Timers::Give(o.timer, Owner(pin));
+        throw;
+    }
 }
 
 void UnInitialize(int pin) {
-    Get(pin);
+    const auto& o = Get(pin);
     PeripheralPins::Disconnect(Owner(pin));
+    Timers::Give(o.timer, Owner(pin));
 }
 
 int GetChipId(int pin) {
@@ -262,6 +318,55 @@ int GetChipId(int pin) {
 int GetChannelId(int pin) { return Get(pin).channel; }
 
 }  // namespace Pwm
+
+// ---------------------------------------------------------------- DigitalSignal
+
+namespace DigitalSignal {
+
+namespace {
+
+struct Output {
+    int pin, timer;
+};
+
+// Each with a timer whose channel 1 reaches the pin (the coprocessor knows
+// the rest)
+const Output Outputs[] = {{P('A', 5), 2}, {P('H', 10), 5}, {P('B', 9), 17}, {P('E', 5), 15}};
+
+int TimerOf(int pin) {
+    for (const auto& o : Outputs) {
+        if (o.pin == pin) {
+            return o.timer;
+        }
+    }
+    ThrowArgument("Pin " + Pins::Name(pin) + " cannot generate a signal. Use PA5, PH10, PB9 or PE5.");
+}
+
+std::string Owner(int pin) { return "DigitalSignal " + Pins::Name(pin); }
+
+}  // namespace
+
+void Take(int pin) {
+    int timer = TimerOf(pin);
+    auto owner = PinReservations::OwnerOf(pin);
+    if (!owner.empty() && owner != "GPIO") {
+        ThrowInvalidOperation("Pin " + Pins::Name(pin) + " is already in use (" + owner + ")");
+    }
+    Timers::Take(timer, Owner(pin), true, pin);
+}
+
+void Connect(int pin, int alternate) {
+    // The app's GpioPin is borrowed: it is a GPIO again after Release
+    PeripheralPins::ConnectBorrowingGpio(Owner(pin),
+                                         {{pin, alternate, Pull::None, OutputType::PushPull, Speed::High}});
+}
+
+void Release(int pin) {
+    PeripheralPins::Disconnect(Owner(pin));
+    Timers::Give(TimerOf(pin), Owner(pin));
+}
+
+}  // namespace DigitalSignal
 
 // ---------------------------------------------------------------- Serial ports
 

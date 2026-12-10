@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="..\Endpoint.Libraries.props" />
+
+  <PropertyGroup>
+    <PackageId>GHIElectronics.Endpoint.Devices.Signals</PackageId>
+    <Description>Exact pin timing: DigitalSignal plays a list of durations (nanoseconds) on a pin and measures the durations between its edges, timed by the board's coprocessor, so the timing does not depend on what the program or Linux does meanwhile. The same classes as Python's and C++'s.</Description>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Core carries libendpoint.so (runtimes/linux-*/native), which carries the coprocessor firmware -->
+    <ProjectReference Include="..\GHIElectronics.Endpoint.Core\GHIElectronics.Endpoint.Core.csproj" />
+  </ItemGroup>
+
+</Project>

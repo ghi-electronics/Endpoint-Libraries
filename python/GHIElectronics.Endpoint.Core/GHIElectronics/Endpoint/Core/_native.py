@@ -85,6 +85,14 @@ _uint32 = ctypes.c_uint32
 _bytes_ptr = ctypes.POINTER(ctypes.c_uint8)
 _out_bytes_ptr = ctypes.POINTER(ctypes.POINTER(ctypes.c_uint8))
 
+# A DigitalSignal ended, on libendpoint's thread: (context, end high, aborted, durations played)
+DigitalSignalCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_uint32)
+# (context, count, startHigh, aborted, overrun)
+DigitalSignalCapturedCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                                 ctypes.c_int)
+_uint64_array = ctypes.POINTER(ctypes.c_uint64)
+_out_uint64 = ctypes.POINTER(ctypes.c_uint64)
+
 _FUNCTIONS = {
     "gpio_create": [_out_handle],
     "gpio_dispose": [_handle],
@@ -392,6 +400,20 @@ _FUNCTIONS = {
     # and calls flush_cb(context, pixels*, byteCount). Caller pushes bytes to
     # any transport (SPI, I2C, UART, HDMI, file, network, ...).
     "ui_initialize_custom": [_int, _int, _int, CustomFlushCallback, ctypes.c_void_p],
+    # Signals (the coprocessor's timers)
+    "digitalsignal_create": [_int, _out_handle],
+    "digitalsignal_dispose": [_handle],
+    "digitalsignal_info": [_handle, _out_double, _out_uint64, _out_uint64, _out_uint32],
+    "digitalsignal_generate": [_handle, _uint64_array, _int, _int],
+    "digitalsignal_abort": [_handle],
+    "digitalsignal_is_busy": [_handle, _out_int],
+    "digitalsignal_wait": [_handle, _int, _out_int],
+    "digitalsignal_result": [_handle, _out_int, _out_int, _out_uint32],
+    "digitalsignal_set_finished": [_handle, DigitalSignalCallback, ctypes.c_void_p],
+    "digitalsignal_capture": [_handle, _int, _int, ctypes.c_uint64],
+    "digitalsignal_capture_capacity": [_handle, _out_uint32],
+    "digitalsignal_capture_result": [_handle, _uint64_array, _int, _out_int, _out_int, _out_int, _out_int],
+    "digitalsignal_set_captured": [_handle, DigitalSignalCapturedCallback, ctypes.c_void_p],
 }
 
 # Void-returning libendpoint functions. These cannot go through the checked

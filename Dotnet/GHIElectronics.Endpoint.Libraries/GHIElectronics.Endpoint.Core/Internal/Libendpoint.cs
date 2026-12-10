@@ -671,5 +671,47 @@ namespace GHIElectronics.Endpoint.Core.Internal {
 
         [LibraryImport(Library, EntryPoint = "endpoint_ui_listbox_clear")]
         public static partial int UiListBoxClear(nint lb);
+
+        // Signals: the coprocessor's timers. The callback comes on the library's
+        // thread: (context, end high, aborted, durations played)
+        [LibraryImport(Library, EntryPoint = "endpoint_digitalsignal_create")]
+        public static partial int DigitalSignalCreate(int pin, out nint handle);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_digitalsignal_dispose")]
+        public static partial int DigitalSignalDispose(nint handle);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_digitalsignal_info")]
+        public static partial int DigitalSignalInfo(nint handle, out double resolutionNs, out ulong minimumNs,
+                                                    out ulong maxFastNs, out uint capacity);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_digitalsignal_generate")]
+        public static partial int DigitalSignalGenerate(nint handle, ulong* durationsNs, int count, int startHigh);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_digitalsignal_abort")]
+        public static partial int DigitalSignalAbort(nint handle);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_digitalsignal_is_busy")]
+        public static partial int DigitalSignalIsBusy(nint handle, out int busy);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_digitalsignal_wait")]
+        public static partial int DigitalSignalWait(nint handle, int timeoutMs, out int finished);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_digitalsignal_capture")]
+        public static partial int DigitalSignalCapture(nint handle, int count, int edge, ulong timeoutNs);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_digitalsignal_capture_capacity")]
+        public static partial int DigitalSignalCaptureCapacity(nint handle, out uint capacity);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_digitalsignal_capture_result")]
+        public static partial int DigitalSignalCaptureResult(nint handle, ulong* durationsNs, int capacity, out int count,
+                                                             out int startHigh, out int aborted, out int overrun);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_digitalsignal_set_captured")]
+        public static partial int DigitalSignalSetCaptured(nint handle, delegate* unmanaged<nint, int, int, int, int, void> callback,
+                                                           nint context);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_digitalsignal_set_finished")]
+        public static partial int DigitalSignalSetFinished(nint handle, delegate* unmanaged<nint, int, int, uint, void> callback,
+                                                           nint context);
     }
 }

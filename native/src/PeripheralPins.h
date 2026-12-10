@@ -32,6 +32,11 @@ namespace PeripheralPins {
 // returns false.
 bool Connect(const std::string& owner, const std::vector<PinFunction>& pins);
 
+// The same, but a pin the program opened as GPIO is borrowed, not refused:
+// it stays reserved for GPIO and gets its GPIO setup back on Disconnect
+// (a signal class given a GpioPin)
+bool ConnectBorrowingGpio(const std::string& owner, const std::vector<PinFunction>& pins);
+
 // Puts the owner's pins back as they were and frees them
 void Disconnect(const std::string& owner);
 

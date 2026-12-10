@@ -67,6 +67,32 @@ set_source_files_properties(${LVGL_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
 target_include_directories(endpoint_objects PUBLIC include PRIVATE src third-party third-party/lvgl)
 target_compile_definitions(endpoint_objects PRIVATE LV_CONF_INCLUDE_SIMPLE)
 target_compile_options(endpoint_objects PRIVATE -Wall -Wextra)
+
+# The coprocessor (Cortex-M4) firmware travels inside the library, so an app
+# always brings the firmware made for its library version. It comes from the
+# endpoint_firmware_m4 repository (its "publish" target copies it here).
+if(ENDPOINT_ARCH STREQUAL "arm")
+    set(_copro_file "${CMAKE_CURRENT_SOURCE_DIR}/third-party/coprocessor/endpoint-coprocessor-stm32mp15.elf")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_copro_file}")
+    file(READ "${_copro_file}" _copro_hex HEX)
+    string(LENGTH "${_copro_hex}" _copro_hex_length)
+    math(EXPR _copro_size "${_copro_hex_length} / 2")
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _copro_bytes "${_copro_hex}")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/CoprocessorFirmware.cpp"
+        "// Generated from third-party/coprocessor/endpoint-coprocessor-stm32mp15.elf: do not edit\n"
+        "#include <cstddef>\n"
+        "namespace GHIElectronics::Endpoint::Internal::Coprocessor {\n"
+        "extern const unsigned char FirmwareImage[];\n"
+        "extern const std::size_t FirmwareImageSize;\n"
+        "extern const char FirmwareFileName[];\n"
+        "const unsigned char FirmwareImage[] = {${_copro_bytes}};\n"
+        "const std::size_t FirmwareImageSize = ${_copro_size};\n"
+        "const char FirmwareFileName[] = \"endpoint-coprocessor-stm32mp15.elf\";\n"
+        "}\n")
+    target_sources(endpoint_objects PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/CoprocessorFirmware.cpp")
+    target_compile_definitions(endpoint_objects PRIVATE ENDPOINT_HAS_COPROCESSOR_FIRMWARE=1)
+endif()
+
 # Release: no debug information (libendpoint.a is linked into customers' programs)
 target_compile_options(endpoint_objects PRIVATE $<$<CONFIG:Release>:-g0>)
 

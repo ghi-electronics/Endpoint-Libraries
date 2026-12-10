@@ -33,6 +33,12 @@ void Release(const std::vector<int>& pins) {
     }
 }
 
+std::string OwnerOf(int pin) {
+    std::lock_guard lock(gate);
+    auto found = owners.find(pin);
+    return found == owners.end() ? std::string() : found->second;
+}
+
 bool IsReserved(int pin) {
     std::lock_guard lock(gate);
     return owners.contains(pin);

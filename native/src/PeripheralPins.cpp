@@ -21,6 +21,7 @@ struct Saved {
     int port;
     int line;
     uint32_t packed;
+    bool borrowed = false;  // reserved by GPIO, not by this owner
 };
 
 bool IsMa35() { return Core::ChipDetect::IsMa35(); }
@@ -64,38 +65,53 @@ void Restore(const std::vector<Saved>& saved) {
     }
 }
 
-std::vector<int> PinsOf(const std::vector<PinFunction>& pins) {
-    std::vector<int> numbers;
-    for (const auto& p : pins) {
-        numbers.push_back(p.pin);
-    }
-    return numbers;
-}
-
 }  // namespace
 
-bool Connect(const std::string& owner, const std::vector<PinFunction>& pins) {
+namespace {
+
+bool ConnectPins(const std::string& owner, const std::vector<PinFunction>& pins, bool borrowGpio) {
     std::lock_guard lock(gate);
     if (connected.contains(owner)) {
         return false;
     }
 
-    PinReservations::Reserve(owner, PinsOf(pins));
+    std::vector<int> reserve;
+    std::vector<bool> borrowed;
+    for (const auto& p : pins) {
+        bool gpio = borrowGpio && PinReservations::OwnerOf(p.pin) == "GPIO";
+        borrowed.push_back(gpio);
+        if (!gpio) {
+            reserve.push_back(p.pin);
+        }
+    }
+    PinReservations::Reserve(owner, reserve);
     std::vector<Saved> saved;
     try {
-        for (const auto& p : pins) {
-            saved.push_back(Save(p.pin));
-            Apply(saved.back(), p);
+        for (std::size_t i = 0; i < pins.size(); i++) {
+            saved.push_back(Save(pins[i].pin));
+            saved.back().borrowed = borrowed[i];
+            Apply(saved.back(), pins[i]);
         }
     }
     catch (...) {
         Restore(saved);
-        PinReservations::Release(PinsOf(pins));
+        PinReservations::Release(reserve);
         throw;
     }
     connected[owner] = std::move(saved);
     return true;
 }
+
+}  // namespace
+
+bool Connect(const std::string& owner, const std::vector<PinFunction>& pins) {
+    return ConnectPins(owner, pins, false);
+}
+
+bool ConnectBorrowingGpio(const std::string& owner, const std::vector<PinFunction>& pins) {
+    return ConnectPins(owner, pins, true);
+}
+
 
 void Disconnect(const std::string& owner) {
     std::lock_guard lock(gate);
@@ -106,7 +122,9 @@ void Disconnect(const std::string& owner) {
     Restore(found->second);
     std::vector<int> pins;
     for (const auto& s : found->second) {
-        pins.push_back(s.pin);
+        if (!s.borrowed) {
+            pins.push_back(s.pin);
+        }
     }
     PinReservations::Release(pins);
     connected.erase(found);

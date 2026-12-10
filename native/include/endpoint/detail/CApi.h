@@ -597,6 +597,27 @@ int endpoint_ui_initialize_custom(int width, int height, int pixel_format,
                                   void (*flush_cb)(void* context, const uint8_t* pixels, int byteCount),
                                   void* context);
 
+// ---- Signals (the coprocessor's timers) ----
+typedef void (*endpoint_digitalsignal_callback)(void* context, int endHigh, int aborted, uint32_t played);
+int endpoint_digitalsignal_create(int pin, void** handle);
+int endpoint_digitalsignal_dispose(void* handle);
+int endpoint_digitalsignal_info(void* handle, double* resolutionNs, uint64_t* minDurationNs, uint64_t* maxFastDurationNs,
+                                uint32_t* capacity);
+int endpoint_digitalsignal_generate(void* handle, const uint64_t* durationsNs, int count, int startHigh);
+int endpoint_digitalsignal_abort(void* handle);
+int endpoint_digitalsignal_is_busy(void* handle, int* busy);
+int endpoint_digitalsignal_wait(void* handle, int timeoutMs, int* finished);
+int endpoint_digitalsignal_result(void* handle, int* endHigh, int* aborted, uint32_t* played);
+int endpoint_digitalsignal_set_finished(void* handle, endpoint_digitalsignal_callback callback, void* context);
+typedef void (*endpoint_digitalsignal_captured_callback)(void* context, int count, int startHigh, int aborted,
+                                                         int overrun);
+int endpoint_digitalsignal_capture(void* handle, int count, int edge, uint64_t timeoutNs);
+int endpoint_digitalsignal_capture_capacity(void* handle, uint32_t* capacity);
+int endpoint_digitalsignal_capture_result(void* handle, uint64_t* durationsNs, int capacity, int* count, int* startHigh,
+                                          int* aborted, int* overrun);
+int endpoint_digitalsignal_set_captured(void* handle, endpoint_digitalsignal_captured_callback callback,
+                                        void* context);
+
 #ifdef __cplusplus
 }
 #endif

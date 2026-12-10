@@ -32,6 +32,17 @@ int GetChipId(int pin);
 int GetChannelId(int pin);
 }  // namespace Pwm
 
+namespace DigitalSignal {
+// Checks the pin is one DigitalSignal can use (PA5, PH10, PB9 or PE5) and
+// takes its timer: a timer used by PWM cannot drive a DigitalSignal, and
+// the other way around. Then Connect gives the pin to the timer. A pin the
+// program opened as GPIO is borrowed and is a GPIO again after Release.
+void Take(int pin);
+void Connect(int pin, int alternate);
+// Puts the pin back as it was found and frees the timer
+void Release(int pin);
+}  // namespace DigitalSignal
+
 namespace SerialPort {
 // Uart1 = "/dev/ttySTM0" ... Uart8 = "/dev/ttySTM7" (no UART6)
 void Initialize(const std::string& portName, bool enableHardwareFlowControl = false);

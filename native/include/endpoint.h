@@ -41,6 +41,7 @@
 #include "endpoint/Sai.h"
 #include "endpoint/SaiController.h"
 #include "endpoint/SerialPortController.h"
+#include "endpoint/Signals.h"
 #include "endpoint/Sound.h"
 #include "endpoint/Spi.h"
 #include "endpoint/SpiController.h"

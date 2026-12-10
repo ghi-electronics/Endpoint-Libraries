@@ -23,8 +23,8 @@
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Watchdog" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Dac" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Camera" />
-    <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.DigitalSignal" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Display" />
+    <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Signals" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Storage" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Touch" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.UsbHost" />
