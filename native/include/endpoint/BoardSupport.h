@@ -94,6 +94,15 @@ struct IBoardSupport {
     virtual std::string SaiGetPlaybackDeviceName(const std::string& port) = 0;
     // ALSA device that records from the SAI ("plughw:I2S2,1" on EPM815)
     virtual std::string SaiGetRecordingDeviceName(const std::string& port) = 0;
+
+    // DCMI (parallel camera interface), for DcmiController. Last in the table,
+    // as the SAI above. Initialize connects the pins and starts the camera
+    // interface; the pin that clocks the camera from the board is connected
+    // only while that clock is on.
+    virtual void DcmiInitialize(const std::string& port) = 0;
+    virtual void DcmiUnInitialize(const std::string& port) = 0;
+    virtual void DcmiConnectClock(const std::string& port, bool connect) = 0;
+    virtual std::string DcmiGetDeviceName(const std::string& port) = 0;
 };
 
 // Default board support: every method throws with a helpful message. Lives
@@ -132,6 +141,11 @@ struct UnknownBoardSupport : IBoardSupport {
     void SaiUnInitialize(const std::string&) override                  { Nope("SAI"); }
     std::string SaiGetPlaybackDeviceName(const std::string&) override  { Nope("SAI"); }
     std::string SaiGetRecordingDeviceName(const std::string&) override { Nope("SAI"); }
+
+    void DcmiInitialize(const std::string&) override                   { Nope("DCMI"); }
+    void DcmiUnInitialize(const std::string&) override                 { Nope("DCMI"); }
+    void DcmiConnectClock(const std::string&, bool) override           { Nope("DCMI"); }
+    std::string DcmiGetDeviceName(const std::string&) override         { Nope("DCMI"); }
 
 protected:
     [[noreturn]] void Nope(const char* what) const {

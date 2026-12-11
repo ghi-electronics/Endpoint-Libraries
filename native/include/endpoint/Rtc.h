@@ -6,8 +6,9 @@
 //
 //   RtcController rtc;
 //   if (!rtc.IsValid()) {
-//       rtc.DateTime(std::chrono::system_clock::now());   // set it once; a backup battery keeps it
+//       rtc.DateTime(std::chrono::system_clock::now());   // set it once; the backup supercapacitor keeps it
 //   }
+//   rtc.SetChargeMode(BatteryChargeMode::Fast);   // only for a supercapacitor or rechargeable battery
 //   auto now = rtc.DateTime();
 //
 // It counts UTC: at boot, the system time is set from it.
@@ -21,7 +22,8 @@
 
 namespace GHIElectronics::Endpoint::Devices::Rtc {
 
-// How the backup battery or supercapacitor (VBAT) is charged
+// How the RTC's backup supercapacitor or rechargeable battery (VBAT) is
+// charged (as in TinyCLR). Never charge a battery that is not rechargeable.
 enum class BatteryChargeMode {
     None = 0,
     Fast = 1,  // through 1.5 kOhm
@@ -55,7 +57,16 @@ public:
         return valid != 0;
     }
 
-    // Charges the backup battery or supercapacitor on VBAT, or stops charging
+    // Charges the RTC's backup supercapacitor or rechargeable battery on
+    // VBAT, or stops charging.
+    //
+    // Warning: use charging only with a supercapacitor or a rechargeable
+    // battery. Charging a battery that is not rechargeable (for example a
+    // CR2032 coin cell) can make it leak, overheat or explode: keep such a
+    // battery at BatteryChargeMode::None, which is how the board starts.
+    //
+    // Charging is off again after the board's power is cut, so call this
+    // each time the program starts.
     void SetChargeMode(BatteryChargeMode chargeMode) {
         Core::detail::Check(endpoint_rtc_set_charge_mode(static_cast<int>(chargeMode)));
     }

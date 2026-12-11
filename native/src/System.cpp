@@ -62,7 +62,7 @@ void WatchdogImpl::Enable(int timeoutMs) {
             if (errno == EBUSY) {
                 ThrowInvalidOperation("The watchdog is already enabled by another program or WatchdogController");
             }
-            ThrowSystemError("Cannot open " + path);
+            ThrowSystemError("Cannot open the watchdog");
         }
         fd_ = fd;
     }
@@ -135,7 +135,7 @@ void Call(unsigned long request, void* argument, const char* what) {
             return;
         }
         if (errno != EBUSY || attempt == 100) {
-            ThrowSystemError("Cannot open " + device);
+            ThrowSystemError("Cannot open the RTC");
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -190,6 +190,8 @@ void SetChargeMode(int chargeMode) {
         case 2: bits = ChargeEnable; break;
         default: ThrowArgumentOutOfRange("The charge modes are None, Fast and Slow");
     }
+    // The charging register is the STM32MP1's: only where its RTC is
+    Device();
     PhysicalMemory::Modify(PwrCr3, ChargeEnable | ChargeFast, bits);
 }
 

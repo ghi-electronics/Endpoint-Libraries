@@ -69,6 +69,11 @@ namespace GHIElectronics.Endpoint.Core {
         public virtual string SaiGetPlaybackDeviceName(string port) => NotSupported<string>("SAI");
         public virtual string SaiGetRecordingDeviceName(string port) => NotSupported<string>("SAI");
 
+        public virtual void DcmiInitialize(string port) => NotSupported("DCMI");
+        public virtual void DcmiUnInitialize(string port) => NotSupported("DCMI");
+        public virtual void DcmiConnectClock(string port, bool connect) => NotSupported("DCMI");
+        public virtual string DcmiGetDeviceName(string port) => NotSupported<string>("DCMI");
+
         // ---------- Peripheral info tables — safe empty defaults ----------
 
         public virtual AnalogInput[] AdcInputs => Array.Empty<AnalogInput>();

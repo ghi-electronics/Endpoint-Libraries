@@ -72,6 +72,11 @@ class UnknownBoardSupport:
     def SaiGetPlaybackDeviceName(self, port):  self._nope("SAI")
     def SaiGetRecordingDeviceName(self, port): self._nope("SAI")
 
+    def DcmiInitialize(self, port):            self._nope("DCMI")
+    def DcmiUnInitialize(self, port):          self._nope("DCMI")
+    def DcmiConnectClock(self, port, connect): self._nope("DCMI")
+    def DcmiGetDeviceName(self, port):         self._nope("DCMI")
+
     def _nope(self, what):
         raise NotImplementedError(
             f"{what} is not supported on this board ('{self.Name}'). "

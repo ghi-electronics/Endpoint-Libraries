@@ -432,6 +432,40 @@ class EPM815:
             native.sai_get_recording_device_name(port.encode(), buffer, size)
             return bytes(name).split(b"\0", 1)[0].decode()
 
+    class Dcmi:
+        """The DCMI (parallel camera interface) of EPM815, for DcmiController
+        (GHIElectronics.Endpoint.Devices.Camera). Its pins are free until a
+        DcmiController is created, and given back when it is disposed:
+
+            dcmi = DcmiController(EPM815.Dcmi.Dcmi1)
+            camera = OV9655Controller(dcmi, EPM815.I2c.I2c6, gpio,
+                                      resetPin=EPM815.Gpio.Pin.PA5, powerDownPin=EPM815.Gpio.Pin.PC13)"""
+
+        Dcmi1 = "DCMI"
+        """The DCMI, 8-bit: PA4 (HSYNC), PG9 (VSYNC), PA6 (PIXCLK), PH9, PH10, PG10,
+        PH12, PE4, PI4, PE5, PB9 (D0 to D7). PA13 gives the camera its clock from
+        the board, only while that clock is on. Shares PA4 and PA6 with the ADC
+        and DAC, PH10, PB9 and PE5 with PWM and DigitalSignal."""
+
+        @staticmethod
+        def Initialize(port):
+            native.dcmi_initialize(port.encode())
+
+        @staticmethod
+        def UnInitialize(port):
+            native.dcmi_uninitialize(port.encode())
+
+        @staticmethod
+        def ConnectClock(port, connect):
+            native.dcmi_connect_clock(port.encode(), 1 if connect else 0)
+
+        @staticmethod
+        def GetDeviceName(port):
+            name = bytearray(64)
+            buffer, size = native.writable(name)
+            native.dcmi_get_device_name(port.encode(), buffer, size)
+            return bytes(name).split(b"\0", 1)[0].decode()
+
     class Adc:
         """The analog inputs, for GHIElectronics.Endpoint.Devices.Adc's AdcController"""
 

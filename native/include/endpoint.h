@@ -22,6 +22,7 @@
 #include "endpoint/CanController.h"
 #include "endpoint/Core.h"
 #include "endpoint/Dac.h"
+#include "endpoint/Dcmi.h"
 #include "endpoint/Display.h"
 #include "endpoint/Drawing.h"
 #include "endpoint/Gpio.h"

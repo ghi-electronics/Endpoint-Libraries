@@ -1,12 +1,15 @@
 #include "Epm815.h"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <thread>
 #include <vector>
 
+#include "Dcmi.h"
 #include "EndpointDevices.h"
 #include "Errors.h"
 #include "KernelModules.h"
@@ -597,5 +600,96 @@ std::string GetPlaybackDeviceName(const std::string& port) { return std::string(
 std::string GetRecordingDeviceName(const std::string& port) { return std::string("plughw:") + Get(port).name + ",1"; }
 
 }  // namespace Sai
+
+// ---------------------------------------------------------------- DCMI
+
+// The same as .NET's EPM815.Dcmi. The firmware names no camera: its
+// camera-neutral source (endpoint-camera) and the DCMI driver are modules
+// that load here, and the pins are free until then.
+namespace Dcmi {
+
+namespace {
+
+constexpr const char* Port = "DCMI";
+constexpr const char* ClockOwner = "DCMI clock";
+constexpr const char* Driver = "stm32-dcmi";
+constexpr int Alternate = 13;
+
+// HSYNC, VSYNC, PIXCLK, D0-D7 (an 8-bit bus)
+const int Pins[] = {P('A', 4), P('G', 9),  P('A', 6), P('H', 9), P('H', 10), P('G', 10),
+                    P('H', 12), P('E', 4), P('I', 4), P('E', 5), P('B', 9)};
+
+// MCO1, the camera clock from the board
+constexpr int ClockPin = P('A', 13);
+constexpr int ClockAlternate = 2;
+
+const char* const Modules[] = {"endpoint-camera", "stm32-dcmi"};
+
+void Check(const std::string& port) {
+    if (port != Port) {
+        ThrowArgument("There is no DCMI \"" + port + "\": use EPM815.Dcmi.Dcmi1");
+    }
+}
+
+}  // namespace
+
+void Initialize(const std::string& port) {
+    Check(port);
+    std::error_code error;
+    if (!std::filesystem::is_directory("/proc/device-tree/dcmi-camera", error)) {
+        ThrowInvalidOperation("This firmware has no camera interface: update the board's firmware");
+    }
+    std::vector<PinFunction> pins;
+    for (int pin : Pins) {
+        pins.push_back({pin, Alternate});
+    }
+    auto connected = PeripheralPins::Connect(Port, pins);
+    try {
+        for (const char* module : Modules) {
+            KernelModules::Load(module);
+        }
+        // The video device appears once both drivers are in
+        for (int i = 0; Internal::Dcmi::FindDevice(Driver).empty(); i++) {
+            if (i == 60) {
+                ThrowInvalidOperation("The camera interface did not start");
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+    }
+    catch (...) {
+        if (connected) {
+            PeripheralPins::Disconnect(Port);
+        }
+        throw;
+    }
+}
+
+void UnInitialize(const std::string& port) {
+    Check(port);
+    PeripheralPins::Disconnect(ClockOwner);
+    PeripheralPins::Disconnect(Port);
+}
+
+void ConnectClock(const std::string& port, bool connect) {
+    Check(port);
+    if (connect) {
+        // Medium edges for the clock (up to tens of MHz); the rest of the pins only receive
+        PeripheralPins::Connect(ClockOwner, {{ClockPin, ClockAlternate, Pull::None, OutputType::PushPull, Speed::Medium}});
+    }
+    else {
+        PeripheralPins::Disconnect(ClockOwner);
+    }
+}
+
+std::string GetDeviceName(const std::string& port) {
+    Check(port);
+    auto device = Internal::Dcmi::FindDevice(Driver);
+    if (device.empty()) {
+        ThrowInvalidOperation("The DCMI is not initialized");
+    }
+    return device;
+}
+
+}  // namespace Dcmi
 
 }  // namespace GHIElectronics::Endpoint::Internal::Epm815

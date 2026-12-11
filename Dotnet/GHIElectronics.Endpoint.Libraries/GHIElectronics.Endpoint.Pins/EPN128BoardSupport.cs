@@ -58,6 +58,12 @@ namespace GHIElectronics.Endpoint.Pins {
         public string SaiGetPlaybackDeviceName(string port) => EPN128.Sai.GetPlaybackDeviceName(port);
         public string SaiGetRecordingDeviceName(string port) => EPN128.Sai.GetRecordingDeviceName(port);
 
+        // The camera port (CCAP) is not done yet on this board
+        public void DcmiInitialize(string port) => throw new NotImplementedException("Not implemented");
+        public void DcmiUnInitialize(string port) => throw new NotImplementedException("Not implemented");
+        public void DcmiConnectClock(string port, bool connect) => throw new NotImplementedException("Not implemented");
+        public string DcmiGetDeviceName(string port) => throw new NotImplementedException("Not implemented");
+
         public AnalogInput[] AdcInputs => EPN128.Adc.Inputs;
         public AnalogInput? AdcFind(int pin) => EPN128.Adc.Find(pin);
 

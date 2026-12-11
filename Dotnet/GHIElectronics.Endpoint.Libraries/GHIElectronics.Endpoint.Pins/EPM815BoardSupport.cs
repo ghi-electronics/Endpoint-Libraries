@@ -61,6 +61,11 @@ namespace GHIElectronics.Endpoint.Pins {
         public string SaiGetPlaybackDeviceName(string port) => EPM815.Sai.GetPlaybackDeviceName(port);
         public string SaiGetRecordingDeviceName(string port) => EPM815.Sai.GetRecordingDeviceName(port);
 
+        public void DcmiInitialize(string port) => EPM815.Dcmi.Initialize(port);
+        public void DcmiUnInitialize(string port) => EPM815.Dcmi.UnInitialize(port);
+        public void DcmiConnectClock(string port, bool connect) => EPM815.Dcmi.ConnectClock(port, connect);
+        public string DcmiGetDeviceName(string port) => EPM815.Dcmi.GetDeviceName(port);
+
         public AnalogInput[] AdcInputs => EPM815.Adc.Inputs;
         public AnalogInput? AdcFind(int pin) => EPM815.Adc.Find(pin);
 

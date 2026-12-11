@@ -77,6 +77,10 @@ UnpluggedCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p)
 CameraFrameCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint8), ctypes.c_int, ctypes.c_int,
                                        ctypes.c_int)
 
+# A DCMI picture while streaming, on its own thread: (context, data, length, width, height, pixelFormat)
+DcmiFrameCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint8), ctypes.c_int, ctypes.c_int,
+                                     ctypes.c_int, ctypes.c_int)
+
 # UI widget event (Clicked / ValueChanged), on the UI thread: (context)
 UiEventCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p)
 # LVGL custom-display flush, on the UI thread: (context, pixel bytes, byte count)
@@ -250,6 +254,25 @@ _FUNCTIONS = {
     "camera_stop_streaming": [_handle],
     "camera_get_control": [_handle, _int, _out_int, _out_int, _out_int, _out_int, _out_int, _out_int],
     "camera_set_control": [_handle, _int, _int],
+    "dcmi_initialize": [_text],
+    "dcmi_uninitialize": [_text],
+    "dcmi_connect_clock": [_text, _int],
+    "dcmi_get_device_name": [_text, _buffer, _int],
+    "dcmi_find_device": [_text, _buffer, _int],
+    "dcmi_open": [_text, DcmiFrameCallback, ctypes.c_void_p, _out_handle],
+    "dcmi_close": [_handle],
+    "dcmi_set_bus": [_handle, _int, _int, _int, _int, _int],
+    "dcmi_get_bus": [_handle, _out_int, _out_int, _out_int, _out_int, _out_int],
+    "dcmi_set_clock": [_handle, _int, _out_int],
+    "dcmi_get_clock": [_handle, _out_int],
+    "dcmi_set_format": [_handle, _int, _int, _int],
+    "dcmi_get_format": [_handle, _out_int, _out_int, _out_int, _out_int],
+    "dcmi_set_output": [_handle, _int, _int],
+    "dcmi_get_output": [_handle, _out_int, _out_int],
+    "dcmi_capture": [_handle, _buffer, _int, _int, _out_int],
+    "dcmi_start_streaming": [_handle],
+    "dcmi_stop_streaming": [_handle],
+    "dcmi_streaming": [_handle, _out_int],
     "network_get_interface_name": [_int, _buffer, _int],
     "network_enable": [_int],
     "network_disable": [_int],

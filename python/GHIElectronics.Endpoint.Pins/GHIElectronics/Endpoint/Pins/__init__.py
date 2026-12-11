@@ -20,6 +20,7 @@ board; use GHIElectronics.Endpoint.Drivers.RaspberryPi instead.
 
 from GHIElectronics.Endpoint.Core import BoardSupport
 from GHIElectronics.Endpoint.Core._chip_detect import Chip, Current
+from GHIElectronics.Endpoint.Core._errors import NotImplementedException
 
 from ._epm815 import EPM815
 from ._epdomino24 import EPDomino24
@@ -63,6 +64,11 @@ class _EPM815BoardSupport:
     def SaiGetPlaybackDeviceName(self, port): return EPM815.Sai.GetPlaybackDeviceName(port)
     def SaiGetRecordingDeviceName(self, port): return EPM815.Sai.GetRecordingDeviceName(port)
 
+    def DcmiInitialize(self, port): EPM815.Dcmi.Initialize(port)
+    def DcmiUnInitialize(self, port): EPM815.Dcmi.UnInitialize(port)
+    def DcmiConnectClock(self, port, connect): EPM815.Dcmi.ConnectClock(port, connect)
+    def DcmiGetDeviceName(self, port): return EPM815.Dcmi.GetDeviceName(port)
+
 
 class _EPN256BoardSupport:
     """Fills in Core.BoardSupport for the EPN256 board. Mirrors .NET's
@@ -99,6 +105,12 @@ class _EPN256BoardSupport:
     def SaiGetPlaybackDeviceName(self, port): return EPN256.Sai.GetPlaybackDeviceName(port)
     def SaiGetRecordingDeviceName(self, port): return EPN256.Sai.GetRecordingDeviceName(port)
 
+    # The camera port (CCAP) is not done yet on this board
+    def DcmiInitialize(self, port): raise NotImplementedException("Not implemented")
+    def DcmiUnInitialize(self, port): raise NotImplementedException("Not implemented")
+    def DcmiConnectClock(self, port, connect): raise NotImplementedException("Not implemented")
+    def DcmiGetDeviceName(self, port): raise NotImplementedException("Not implemented")
+
 
 class _EPN128BoardSupport:
     """Fills in Core.BoardSupport for the EPN128 (Chili Pro) board. Mirrors
@@ -134,6 +146,12 @@ class _EPN128BoardSupport:
     def SaiUnInitialize(self, port): EPN128.Sai.UnInitialize(port)
     def SaiGetPlaybackDeviceName(self, port): return EPN128.Sai.GetPlaybackDeviceName(port)
     def SaiGetRecordingDeviceName(self, port): return EPN128.Sai.GetRecordingDeviceName(port)
+
+    # The camera port (CCAP) is not done yet on this board
+    def DcmiInitialize(self, port): raise NotImplementedException("Not implemented")
+    def DcmiUnInitialize(self, port): raise NotImplementedException("Not implemented")
+    def DcmiConnectClock(self, port, connect): raise NotImplementedException("Not implemented")
+    def DcmiGetDeviceName(self, port): raise NotImplementedException("Not implemented")
 
 
 # Pick the matching board's BoardSupport from ChipDetect.Current. Runs once

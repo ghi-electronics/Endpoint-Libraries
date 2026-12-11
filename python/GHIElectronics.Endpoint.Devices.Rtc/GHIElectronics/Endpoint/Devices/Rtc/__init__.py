@@ -3,11 +3,12 @@
 and SetChargeMode:
 
     from datetime import datetime, timezone
-    from GHIElectronics.Endpoint.Devices.Rtc import RtcController
+    from GHIElectronics.Endpoint.Devices.Rtc import RtcController, BatteryChargeMode
 
     rtc = RtcController()
     if not rtc.IsValid:
-        rtc.DateTime = datetime.now(timezone.utc)   # set it once; a backup battery keeps it
+        rtc.DateTime = datetime.now(timezone.utc)   # set it once; the backup supercapacitor keeps it
+    rtc.SetChargeMode(BatteryChargeMode.Fast)   # only for a supercapacitor or rechargeable battery
     print(rtc.DateTime)
 
 It counts UTC: at boot, the system time is set from it.
@@ -24,7 +25,8 @@ __all__ = ["RtcController", "BatteryChargeMode"]
 
 
 class BatteryChargeMode(IntEnum):
-    """How the backup battery or supercapacitor (VBAT) is charged.
+    """How the RTC's backup supercapacitor or rechargeable battery (VBAT) is
+    charged (as in TinyCLR). Never charge a battery that is not rechargeable.
     Python cannot name a member None: it is None_ here."""
     None_ = 0
     Fast = 1   # through 1.5 kOhm
@@ -76,7 +78,17 @@ class RtcController:
         return bool(valid.value)
 
     def SetChargeMode(self, chargeMode):
-        """Charges the backup battery or supercapacitor on VBAT, or stops charging"""
+        """Charges the RTC's backup supercapacitor or rechargeable battery on
+        VBAT, or stops charging.
+
+        Warning: use charging only with a supercapacitor or a rechargeable
+        battery. Charging a battery that is not rechargeable (for example a
+        CR2032 coin cell) can make it leak, overheat or explode: keep such a
+        battery at BatteryChargeMode.None_, which is how the board starts.
+
+        Charging is off again after the board's power is cut, so call this
+        each time the program starts.
+        """
         native.rtc_set_charge_mode(int(chargeMode))
 
     # TODO: backup memory and Calibrate (TinyCLR API), as in .NET

@@ -64,6 +64,18 @@ std::string GetPlaybackDeviceName(const std::string& port);
 std::string GetRecordingDeviceName(const std::string& port);
 }  // namespace Sai
 
+namespace Dcmi {
+// Dcmi1 = "DCMI" (the camera interface, DcmiController)
+// Connects the DCMI's pins and loads its drivers (the board's camera clock pin stays free)
+void Initialize(const std::string& port);
+// Gives the pins back, the camera clock pin too
+void UnInitialize(const std::string& port);
+// Connects (or gives back) the pin that clocks the camera from the board
+void ConnectClock(const std::string& port, bool connect);
+// The DCMI's video device (after Initialize)
+std::string GetDeviceName(const std::string& port);
+}  // namespace Dcmi
+
 }  // namespace Epm815
 
 }  // namespace GHIElectronics::Endpoint::Internal

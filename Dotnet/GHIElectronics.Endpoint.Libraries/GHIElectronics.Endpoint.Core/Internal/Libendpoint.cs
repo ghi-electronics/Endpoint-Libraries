@@ -247,6 +247,45 @@ namespace GHIElectronics.Endpoint.Core.Internal {
         [LibraryImport(Library, EntryPoint = "endpoint_mp3_close")]
         public static partial int Mp3Close(nint decoder);
 
+        // DCMI (DcmiController, GHIElectronics.Endpoint.Devices.Camera): frame (context, data, length, width, height,
+        // pixelFormat) runs on the camera interface's own thread
+        [LibraryImport(Library, EntryPoint = "endpoint_dcmi_find_device", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int DcmiFindDevice(string driver, byte* buffer, int size);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_dcmi_open", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int DcmiOpen(string deviceName, delegate* unmanaged<nint, byte*, int, int, int, int, void> frame,
+                                           nint context, out nint dcmi);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_dcmi_close")]
+        public static partial int DcmiClose(nint dcmi);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_dcmi_set_bus")]
+        public static partial int DcmiSetBus(nint dcmi, int hsyncHigh, int vsyncHigh, int pclkRising, int embedded, int dataWidth);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_dcmi_set_clock")]
+        public static partial int DcmiSetClock(nint dcmi, int hz, out int actual);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_dcmi_get_clock")]
+        public static partial int DcmiGetClock(nint dcmi, out int hz);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_dcmi_set_format")]
+        public static partial int DcmiSetFormat(nint dcmi, int width, int height, int pixelFormat);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_dcmi_get_format")]
+        public static partial int DcmiGetFormat(nint dcmi, out int width, out int height, out int pixelFormat, out int frameSize);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_dcmi_set_output")]
+        public static partial int DcmiSetOutput(nint dcmi, int output, int jpegQuality);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_dcmi_capture")]
+        public static partial int DcmiCapture(nint dcmi, byte* buffer, int size, int timeoutMs, out int length);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_dcmi_start_streaming")]
+        public static partial int DcmiStartStreaming(nint dcmi);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_dcmi_stop_streaming")]
+        public static partial int DcmiStopStreaming(nint dcmi);
+
         // Webcams (Webcam, GHIElectronics.Endpoint.Devices.Camera): frame (context, jpeg, length, width, height) and
         // unplugged (context) run on the camera's own threads
 

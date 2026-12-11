@@ -77,7 +77,7 @@ namespace GHIElectronics.Endpoint.Devices.Watchdog {
                         if (Marshal.GetLastPInvokeError() == Libc.EBUSY) {
                             throw new InvalidOperationException("The watchdog is already enabled by another program or WatchdogController");
                         }
-                        throw Libc.Error($"Cannot open {path}");
+                        throw Libc.Error("Cannot open the watchdog");
                     }
                     this.fd = opened;
                 }

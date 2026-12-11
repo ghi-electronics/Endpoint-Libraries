@@ -16,6 +16,8 @@
 #include "endpoint/EPM815.h"
 #include "endpoint/EPN256.h"
 #include "endpoint/EPN128.h"
+#include "Epm815.h"
+#include "Errors.h"
 #include "GpioChips.h"
 
 namespace GHIElectronics::Endpoint::Core {
@@ -130,6 +132,11 @@ struct EPM815BoardSupport : Stm32StyleGpio {
     void SaiUnInitialize(const std::string& port) override { EPM815::Sai::UnInitialize(port); }
     std::string SaiGetPlaybackDeviceName(const std::string& port) override  { return EPM815::Sai::GetPlaybackDeviceName(port); }
     std::string SaiGetRecordingDeviceName(const std::string& port) override { return EPM815::Sai::GetRecordingDeviceName(port); }
+
+    void DcmiInitialize(const std::string& port) override   { Internal::Epm815::Dcmi::Initialize(port); }
+    void DcmiUnInitialize(const std::string& port) override { Internal::Epm815::Dcmi::UnInitialize(port); }
+    void DcmiConnectClock(const std::string& port, bool connect) override { Internal::Epm815::Dcmi::ConnectClock(port, connect); }
+    std::string DcmiGetDeviceName(const std::string& port) override       { return Internal::Epm815::Dcmi::GetDeviceName(port); }
 };
 
 struct EPN256BoardSupport : Stm32StyleGpio {
@@ -170,6 +177,12 @@ struct EPN256BoardSupport : Stm32StyleGpio {
     void SaiUnInitialize(const std::string& port) override { EPN256::Sai::UnInitialize(port); }
     std::string SaiGetPlaybackDeviceName(const std::string& port) override  { return EPN256::Sai::GetPlaybackDeviceName(port); }
     std::string SaiGetRecordingDeviceName(const std::string& port) override { return EPN256::Sai::GetRecordingDeviceName(port); }
+
+    // The camera port (CCAP) is not done yet on this board
+    void DcmiInitialize(const std::string&) override           { Internal::ThrowNotImplemented(); }
+    void DcmiUnInitialize(const std::string&) override         { Internal::ThrowNotImplemented(); }
+    void DcmiConnectClock(const std::string&, bool) override   { Internal::ThrowNotImplemented(); }
+    std::string DcmiGetDeviceName(const std::string&) override { Internal::ThrowNotImplemented(); }
 };
 
 // EPN128 (Chili Pro): the same pay-for-use modprobe shape as EPN256, on the
@@ -212,6 +225,12 @@ struct EPN128BoardSupport : Stm32StyleGpio {
     void SaiUnInitialize(const std::string& port) override { EPN128::Sai::UnInitialize(port); }
     std::string SaiGetPlaybackDeviceName(const std::string& port) override  { return EPN128::Sai::GetPlaybackDeviceName(port); }
     std::string SaiGetRecordingDeviceName(const std::string& port) override { return EPN128::Sai::GetRecordingDeviceName(port); }
+
+    // The camera port (CCAP) is not done yet on this board
+    void DcmiInitialize(const std::string&) override           { Internal::ThrowNotImplemented(); }
+    void DcmiUnInitialize(const std::string&) override         { Internal::ThrowNotImplemented(); }
+    void DcmiConnectClock(const std::string&, bool) override   { Internal::ThrowNotImplemented(); }
+    std::string DcmiGetDeviceName(const std::string&) override { Internal::ThrowNotImplemented(); }
 };
 
 // Pick + register the matching BoardSupport at libendpoint load. Runs once

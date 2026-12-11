@@ -90,6 +90,16 @@ namespace GHIElectronics.Endpoint.Core {
         /// <summary>ALSA device name that records from the SAI ("plughw:I2S2,1" on EPM815).</summary>
         string SaiGetRecordingDeviceName(string port);
 
+        /// <summary>Connects the DCMI's pins and starts the camera interface (DcmiController).</summary>
+        /// <exception cref="PlatformNotSupportedException">Thrown on boards without a DCMI.</exception>
+        void DcmiInitialize(string port);
+        /// <summary>Gives the DCMI's pins back, the camera clock pin too.</summary>
+        void DcmiUnInitialize(string port);
+        /// <summary>Connects (or gives back) the pin that clocks the camera from the board.</summary>
+        void DcmiConnectClock(string port, bool connect);
+        /// <summary>The camera interface's video device (after DcmiInitialize).</summary>
+        string DcmiGetDeviceName(string port);
+
         // ---------- Peripheral info tables (consumed by Devices.* packages) ----------
 
         /// <summary>Flat list of this board's ADC input pins (empty if none bonded).</summary>

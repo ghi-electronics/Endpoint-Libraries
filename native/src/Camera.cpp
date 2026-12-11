@@ -18,11 +18,8 @@
 #include <thread>
 
 #include "Errors.h"
+#include "Jpeg.h"
 #include "UsbAccess.h"
-
-extern "C" {
-#include "../third-party/stb/stb_image_write.h"
-}
 
 namespace GHIElectronics::Endpoint::Internal::Camera {
 
@@ -140,25 +137,7 @@ std::vector<uint8_t> FixMjpeg(const uint8_t* data, size_t length) {
 
 // A YUYV frame (two pixels in 4 bytes: Y0 U Y1 V) as a JPEG
 std::vector<uint8_t> EncodeYuyv(const uint8_t* data, int width, int height, int quality) {
-    std::vector<uint8_t> rgb(static_cast<size_t>(width) * height * 3);
-    auto clamp = [](int v) { return static_cast<uint8_t>(v < 0 ? 0 : v > 255 ? 255 : v); };
-    for (size_t pair = 0; pair < static_cast<size_t>(width) * height / 2; pair++) {
-        const uint8_t* p = data + pair * 4;
-        int d = p[1] - 128, e = p[3] - 128;
-        for (int k = 0; k < 2; k++) {
-            int c = 298 * (p[k * 2] - 16);
-            uint8_t* out = &rgb[(pair * 2 + k) * 3];
-            out[0] = clamp((c + 409 * e + 128) >> 8);
-            out[1] = clamp((c - 100 * d - 208 * e + 128) >> 8);
-            out[2] = clamp((c + 516 * d + 128) >> 8);
-        }
-    }
-    std::vector<uint8_t> jpeg;
-    stbi_write_jpg_to_func([](void* context, void* bytes, int size) {
-        auto out = static_cast<std::vector<uint8_t>*>(context);
-        out->insert(out->end(), static_cast<uint8_t*>(bytes), static_cast<uint8_t*>(bytes) + size);
-    }, &jpeg, width, height, 3, rgb.data(), quality);
-    return jpeg;
+    return Jpeg::FromYuyv(data, width, height, 0, quality);
 }
 
 struct Buffer {

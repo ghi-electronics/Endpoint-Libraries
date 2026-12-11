@@ -3,7 +3,10 @@ using GHIElectronics.Endpoint.Core.Internal;
 using Iot.Device.Rtc;
 
 namespace GHIElectronics.Endpoint.Devices.Rtc {
-    /// <summary>How the RTC's backup battery or supercapacitor (VBAT) is charged (as in TinyCLR)</summary>
+    /// <summary>
+    /// How the RTC's backup supercapacitor or rechargeable battery (VBAT) is
+    /// charged (as in TinyCLR). Never charge a battery that is not rechargeable.
+    /// </summary>
     public enum BatteryChargeMode {
         /// <summary>No charging</summary>
         None = 0,
@@ -23,8 +26,9 @@ namespace GHIElectronics.Endpoint.Devices.Rtc {
     /// <code>
     /// using var rtc = new RtcController();
     /// if (!rtc.IsValid) {
-    ///     rtc.DateTime = DateTimeOffset.UtcNow;   // set it once; a backup battery keeps it
+    ///     rtc.DateTime = DateTimeOffset.UtcNow;   // set it once; the backup supercapacitor keeps it
     /// }
+    /// rtc.SetChargeMode(BatteryChargeMode.Fast);  // only for a supercapacitor or rechargeable battery
     /// Console.WriteLine(rtc.DateTime);
     /// </code>
     /// </example>
@@ -64,7 +68,23 @@ namespace GHIElectronics.Endpoint.Devices.Rtc {
         /// </summary>
         public bool IsValid => this.Read().Year > 100;  // years since 1900
 
-        /// <summary>Charges the backup battery or supercapacitor on VBAT, or stops charging</summary>
+        /// <summary>
+        /// Charges the RTC's backup supercapacitor or rechargeable battery on
+        /// VBAT, or stops charging.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Warning: use charging only with a supercapacitor or a rechargeable
+        /// battery. Charging a battery that is not rechargeable (for example a
+        /// CR2032 coin cell) can make it leak, overheat or explode: keep such a
+        /// battery at <see cref="BatteryChargeMode.None"/>, which is how the
+        /// board starts.
+        /// </para>
+        /// <para>
+        /// Charging is off again after the board's power is cut, so call this
+        /// each time the program starts.
+        /// </para>
+        /// </remarks>
         public void SetChargeMode(BatteryChargeMode chargeMode) {
             var bits = chargeMode switch {
                 BatteryChargeMode.None => 0u,
@@ -159,7 +179,7 @@ namespace GHIElectronics.Endpoint.Devices.Rtc {
                     }
                 }
                 if (Marshal.GetLastPInvokeError() != Libc.EBUSY || attempt == 100) {
-                    throw Libc.Error($"Cannot open {this.device}");
+                    throw Libc.Error("Cannot open the RTC");
                 }
                 Thread.Sleep(10);
             }
