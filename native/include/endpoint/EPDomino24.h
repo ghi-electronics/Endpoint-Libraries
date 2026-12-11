@@ -212,6 +212,13 @@ struct Watchdog {
     static constexpr const char* Id = EPM815::Watchdog::Id;
 };
 
+// The pins that can start the board again after Native::Power::Shutdown.
+// Subset of EPM815::WakeupPin: the others are used on the board. The RESET
+// button always starts it too.
+struct WakeupPin {
+    static constexpr int PA0 = EPM815::WakeupPin::PA0;  // 40-pin header and mikroBUS 2
+};
+
 // Storage controllers bonded on EP-Domino24. Same strings as EPM815::StorageController.
 struct StorageController {
     static constexpr const char* SdCard             = EPM815::StorageController::SdCard;

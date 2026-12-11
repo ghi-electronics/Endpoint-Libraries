@@ -473,6 +473,28 @@ class EPM815:
         Id = "EPM815.Watchdog"
         """The watchdog's name, for WatchdogController.FromName"""
 
+    class WakeupPin:
+        """The pins that can start the board again after Power.Shutdown, for
+        GHIElectronics.Endpoint.Native (the same API as TinyCLR). OR them
+        together to let any of them wake the board:
+
+            Power.WakeupEdge = WakeupEdge.Falling
+            Power.Shutdown(EPM815.WakeupPin.PA0 | EPM815.WakeupPin.PC13, datetime.max)
+        """
+
+        PA0 = 1 << 0
+        """PA0, wakeup input 1"""
+        PA2 = 1 << 1
+        """PA2, wakeup input 2"""
+        PC13 = 1 << 2
+        """PC13, wakeup input 3"""
+        PI8 = 1 << 3
+        """PI8, wakeup input 4"""
+        PI11 = 1 << 4
+        """PI11, wakeup input 5"""
+        PC1 = 1 << 5
+        """PC1, wakeup input 6"""
+
     class StorageController:
         """SD cards and USB drives, for GHIElectronics.Endpoint.Devices.Storage:
 

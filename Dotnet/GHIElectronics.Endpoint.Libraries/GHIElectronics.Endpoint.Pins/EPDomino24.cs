@@ -262,6 +262,16 @@ namespace GHIElectronics.Endpoint.Pins {
             public const string Id = EPM815.Watchdog.Id;
         }
 
+        /// <summary>
+        /// The pins that can start the board again after <c>Power.Shutdown</c>.
+        /// Subset of <see cref="EPM815.WakeupPin"/>: the others are used on the board.
+        /// The RESET button always starts it too.
+        /// </summary>
+        public static class WakeupPin {
+            /// <summary>PA0 on the 40-pin header and mikroBUS 2.</summary>
+            public const int PA0 = EPM815.WakeupPin.PA0;
+        }
+
         /// <summary>Storage controllers bonded on EP-Domino24. Same strings as <see cref="EPM815.StorageController"/>.</summary>
         public static class StorageController {
             /// <summary>Name for <c>StorageController.FromName</c>: the SD-card slot.</summary>

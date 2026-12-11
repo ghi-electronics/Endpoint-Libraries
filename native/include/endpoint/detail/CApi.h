@@ -91,6 +91,12 @@ int endpoint_rtc_is_valid(int* valid);
 int endpoint_rtc_set_charge_mode(int chargeMode);
 int endpoint_rtc_not_implemented(void);
 
+// Power (wakeupTimeMs: milliseconds since 1970-01-01 UTC, or -1 for none)
+int endpoint_power_sleep(int64_t wakeupTimeMs);
+int endpoint_power_shutdown(int wakeupPins, int wakeupEdge, int64_t wakeupTimeMs);
+int endpoint_power_reset(void);
+int endpoint_power_get_reset_source(int* source);
+
 // Serial port and CAN (C++ only)
 int endpoint_serial_open(const char* portName, int baudRate, int parity, int dataBits, int stopBits, int handshake,
                          void** port);

@@ -56,10 +56,7 @@ extern const char FirmwareFileName[];
 namespace {
 
 constexpr const char* RunFolder = "/run/endpoint-coprocessor";
-constexpr const char* FirmwareSearchPath = "/sys/module/firmware_class/parameters/path";
 constexpr const char* NoCoprocessor = "This board has no coprocessor";
-constexpr int StartTimeoutMs = 3000;
-constexpr uint32_t AnyAddress = 0xFFFFFFFF;
 
 std::string ReadText(const fs::path& path) {
     std::ifstream f(path);
@@ -67,6 +64,15 @@ std::string ReadText(const fs::path& path) {
     std::getline(f, text);
     return text;
 }
+
+bool ProcessAlive(pid_t pid) {
+    return ::kill(pid, 0) == 0 || errno == EPERM;
+}
+
+#if ENDPOINT_HAS_COPROCESSOR_FIRMWARE
+constexpr const char* FirmwareSearchPath = "/sys/module/firmware_class/parameters/path";
+constexpr int StartTimeoutMs = 3000;
+constexpr uint32_t AnyAddress = 0xFFFFFFFF;
 
 void WriteText(const fs::path& path, const std::string& text, const char* what) {
     int fd = ::open(path.c_str(), O_WRONLY | O_CLOEXEC);
@@ -82,7 +88,6 @@ void WriteText(const fs::path& path, const std::string& text, const char* what) 
     }
 }
 
-#if ENDPOINT_HAS_COPROCESSOR_FIRMWARE
 // The info block inside the embedded firmware file (copro_info)
 const copro_info* EmbeddedInfo() {
     static const copro_info* info = [] {
@@ -113,7 +118,6 @@ std::string RunFileName() {
     std::string name = FirmwareFileName;
     return name.substr(0, name.size() - 4) + "-" + FirmwareVersion() + suffix + ".elf";
 }
-#endif
 
 // The coprocessor in the remoteproc class, or empty if the board has none
 fs::path FindRemoteProc() {
@@ -139,10 +143,6 @@ fs::path FindAnnouncedChannel() {
 
 std::string EndpointName(pid_t pid) {
     return "endpoint-" + std::to_string(pid);
-}
-
-bool ProcessAlive(pid_t pid) {
-    return ::kill(pid, 0) == 0 || errno == EPERM;
 }
 
 // Channels other processes opened: those of processes still running are
@@ -178,6 +178,7 @@ int ForgetEndedProcesses(pid_t self, std::vector<uint32_t>& ended) {
     }
     return others;
 }
+#endif
 
 template <typename Condition>
 bool WaitFor(Condition condition, int timeoutMs) {

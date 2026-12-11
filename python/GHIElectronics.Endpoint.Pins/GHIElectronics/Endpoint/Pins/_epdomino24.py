@@ -188,6 +188,13 @@ class EPDomino24:
         """Watchdog - same as EPM815.Watchdog."""
         Id = EPM815.Watchdog.Id
 
+    class WakeupPin:
+        """The pins that can start the board again after Power.Shutdown. Subset
+        of EPM815.WakeupPin: the others are used on the board. The RESET button
+        always starts it too."""
+        PA0 = EPM815.WakeupPin.PA0
+        """PA0 on the 40-pin header and mikroBUS 2"""
+
     class StorageController:
         """Storage controllers bonded on EP-Domino24. Same strings as EPM815.StorageController."""
         SdCard = EPM815.StorageController.SdCard

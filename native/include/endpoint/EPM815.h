@@ -232,6 +232,17 @@ struct EPM815 {
         static constexpr const char* Id = "EPM815.Watchdog";
     };
 
+    // The pins that can start the board again after Native::Power::Shutdown
+    // (the same API as TinyCLR). OR them together to let any of them wake the board.
+    struct WakeupPin {
+        static constexpr int PA0 = 1 << 0;   // wakeup input 1
+        static constexpr int PA2 = 1 << 1;   // wakeup input 2
+        static constexpr int PC13 = 1 << 2;  // wakeup input 3
+        static constexpr int PI8 = 1 << 3;   // wakeup input 4
+        static constexpr int PI11 = 1 << 4;  // wakeup input 5
+        static constexpr int PC1 = 1 << 5;   // wakeup input 6
+    };
+
     // SD cards and USB drives, for Devices::Storage
     struct StorageController {
         static constexpr const char* SdCard = "EPM815.StorageController.SdCard";

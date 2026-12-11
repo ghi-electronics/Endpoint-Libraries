@@ -713,5 +713,18 @@ namespace GHIElectronics.Endpoint.Core.Internal {
         [LibraryImport(Library, EntryPoint = "endpoint_digitalsignal_set_finished")]
         public static partial int DigitalSignalSetFinished(nint handle, delegate* unmanaged<nint, int, int, uint, void> callback,
                                                            nint context);
+
+        // Power (GHIElectronics.Endpoint.Native): wakeupTimeMs is milliseconds since 1970-01-01 UTC, or -1 for none
+        [LibraryImport(Library, EntryPoint = "endpoint_power_sleep")]
+        public static partial int PowerSleep(long wakeupTimeMs);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_power_shutdown")]
+        public static partial int PowerShutdown(int wakeupPins, int wakeupEdge, long wakeupTimeMs);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_power_reset")]
+        public static partial int PowerReset();
+
+        [LibraryImport(Library, EntryPoint = "endpoint_power_get_reset_source")]
+        public static partial int PowerGetResetSource(out int source);
     }
 }

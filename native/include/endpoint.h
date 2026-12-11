@@ -1,6 +1,6 @@
 // GHI Electronics Endpoint for C++: the board's hardware with the same API
 // as .NET (System.Device.Gpio, I2c, Spi, Pwm, Analog; System.IO.Ports;
-// Iot.Device.SocketCan; .NET IoT's RtcBase; TinyCLR's DAC and watchdog;
+// Iot.Device.SocketCan; .NET IoT's RtcBase; TinyCLR's DAC, watchdog and Power;
 // SD cards and USB drives; USB devices; .NET IoT's SoundDevice; SAI audio).
 //
 //   #include <endpoint.h>
@@ -27,6 +27,7 @@
 #include "endpoint/Gpio.h"
 #include "endpoint/I2c.h"
 #include "endpoint/I2cController.h"
+#include "endpoint/Native.h"
 #include "endpoint/Network.h"
 // Pin constants and bus tables for every Endpoint board (EPM815,
 // EPDomino24, EPN256, EPN128). Pulled in by default so sample code can
