@@ -50,6 +50,7 @@
 #include "endpoint/Storage.h"
 #include "endpoint/Touch.h"
 #include "endpoint/UI.h"
+#include "endpoint/Update.h"
 #include "endpoint/UsbHost.h"
 #include "endpoint/Version.h"
 #include "endpoint/Watchdog.h"

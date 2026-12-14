@@ -85,6 +85,15 @@ int endpoint_watchdog_is_enabled(void* watchdog, int* enabled);
 int endpoint_watchdog_enable(void* watchdog, int timeoutMs);
 int endpoint_watchdog_reset(void* watchdog);
 int endpoint_watchdog_disable(void* watchdog);
+// In-field update (InFieldUpdate)
+int endpoint_update_create(void** update);
+int endpoint_update_dispose(void* update);
+int endpoint_update_begin(void* update, int allowOlder);
+int endpoint_update_write(void* update, const void* data, int length, int* accepted);
+int endpoint_update_progress(void* update, int64_t* done, int64_t* total);
+int endpoint_update_finish(void* update, int* ok, char* reason, int reasonSize, char* message, int messageSize,
+                           char* firmware, int firmwareSize, char* application, int applicationSize);
+int endpoint_update_apply(char* reason, int reasonSize, char* message, int messageSize);
 int endpoint_rtc_read_time(int64_t* secondsUtc);
 int endpoint_rtc_set_time(int64_t secondsUtc);
 int endpoint_rtc_is_valid(int* valid);

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="..\Endpoint.Libraries.props" />
+
+  <PropertyGroup>
+    <PackageId>GHIElectronics.Endpoint.Update</PackageId>
+    <Description>In-field update for Endpoint: installs firmware and application update packages from any stream, with the TinyCLR API.</Description>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>
