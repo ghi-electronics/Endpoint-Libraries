@@ -25,6 +25,7 @@
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Camera" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Display" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Signals" />
+    <InternalsVisibleTo Include="GHIElectronics.Endpoint.Update" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Storage" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.Touch" />
     <InternalsVisibleTo Include="GHIElectronics.Endpoint.Devices.UsbHost" />

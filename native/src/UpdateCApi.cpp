@@ -6,6 +6,9 @@
 
 #include <atomic>
 #include <cerrno>
+#include <chrono>
+#include <condition_variable>
+#include <memory>
 #include <cstring>
 #include <fcntl.h>
 #include <mutex>
@@ -21,6 +24,7 @@
 #include <nlohmann/json.hpp>
 
 #include "CApi.h"
+#include "Gpio.h"
 
 using namespace GHIElectronics::Endpoint::Internal;
 
@@ -88,9 +92,118 @@ pid_t Spawn(const std::vector<std::string>& args, int* input, int* output)
     return pid;
 }
 
+// The update's indicator LED (InFieldUpdate.IndicatorPin), so a person can
+// see a board update without a screen: it blinks while the installer reports
+// progress, goes on when the update fails or makes no progress for 10 s
+// (stuck), and is off otherwise. Opened when Load starts, released when the
+// load succeeds; after a failure it stays on until the next Load or Dispose.
+class Indicator {
+public:
+    Indicator(int pin, int onValue) : pin_(pin), on_(onValue ? 1 : 0)
+    {
+        gpio_.OpenPin(pin_, PinMode::Output, 1 - on_);  // throws when the pin is in use
+    }
+
+    ~Indicator() { Stop(); }
+
+    void Start()
+    {
+        Stop();
+        running_ = true;
+        thread_ = std::thread([this] { Run(); });
+    }
+
+    // Called for every progress report of the installer
+    void Activity() { ++activity_; }
+
+    void Stop()
+    {
+        {
+            std::lock_guard<std::mutex> guard(mutex_);
+            running_ = false;
+        }
+        wake_.notify_all();
+        if (thread_.joinable()) {
+            thread_.join();
+        }
+    }
+
+    void Set(bool lit) { gpio_.Write(pin_, lit ? on_ : 1 - on_); }
+
+private:
+    // Toggles at most every 100 ms, and only when there was progress: a
+    // stuck update stops blinking, and after 10 s the LED goes on
+    void Run()
+    {
+        using Clock = std::chrono::steady_clock;
+        int64_t seen = activity_;
+        auto changed = Clock::now();
+        bool lit = false;
+        std::unique_lock<std::mutex> lock(mutex_);
+        while (running_) {
+            wake_.wait_for(lock, std::chrono::milliseconds(100), [this] { return !running_; });
+            if (!running_) {
+                break;
+            }
+            int64_t now = activity_;
+            if (now != seen) {
+                seen = now;
+                changed = Clock::now();
+                lit = !lit;
+                Set(lit);
+            } else if (!lit && Clock::now() - changed > std::chrono::seconds(10)) {
+                lit = true;
+                Set(true);
+            }
+        }
+    }
+
+    GpioControllerImpl gpio_;
+    int pin_;
+    int on_;
+    std::atomic<int64_t> activity_{0};
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    bool running_ = false;
+    std::thread thread_;
+};
+
 class UpdateImpl {
 public:
     ~UpdateImpl() { Finish(); }
+
+    // pin -1: no indicator. onValue: the pin's value that lights the LED (1 high, 0 low)
+    void SetIndicator(int pin, int onValue)
+    {
+        indicator_.reset();
+        indicatorPin_ = pin;
+        indicatorOn_ = onValue;
+    }
+
+    // The load ended: off and released when it succeeded, on when it failed
+    void EndIndicator(bool ok)
+    {
+        if (!indicator_) {
+            return;
+        }
+        indicator_->Stop();
+        indicator_->Set(!ok);
+        if (ok) {
+            indicator_.reset();
+        }
+    }
+
+    // FlashAndReset failed: the LED goes on (and stays on until Dispose)
+    void ShowFailure()
+    {
+        if (indicatorPin_ < 0) {
+            return;
+        }
+        if (!indicator_) {
+            indicator_ = std::make_unique<Indicator>(indicatorPin_, indicatorOn_);
+        }
+        indicator_->Set(true);
+    }
 
     void Begin(bool allowOlder)
     {
@@ -98,6 +211,11 @@ public:
         result_ = nlohmann::json();
         done_ = 0;
         total_ = 0;
+        indicator_.reset();  // a previous failure's LED
+        if (indicatorPin_ >= 0) {
+            indicator_ = std::make_unique<Indicator>(indicatorPin_, indicatorOn_);
+            indicator_->Start();
+        }
         std::vector<std::string> args{"load"};
         if (allowOlder) {
             args.push_back("--allow-older");
@@ -175,6 +293,9 @@ private:
                 if (message.contains("progress")) {
                     done_ = message.value("progress", int64_t(0));
                     total_ = message.value("total", int64_t(0));
+                    if (indicator_) {
+                        indicator_->Activity();
+                    }
                 } else if (message.contains("ok")) {
                     std::lock_guard<std::mutex> guard(lock_);
                     result_ = message;
@@ -193,6 +314,9 @@ private:
     std::atomic<int64_t> total_{0};
     std::mutex lock_;
     nlohmann::json result_;
+    int indicatorPin_ = -1;
+    int indicatorOn_ = 1;
+    std::unique_ptr<Indicator> indicator_;
 };
 
 UpdateImpl* Update(void* update)
@@ -250,8 +374,10 @@ ENDPOINT_API int endpoint_update_finish(void* update, int* ok, char* reason, int
                                         int applicationSize)
 {
     return Call([&] {
-        auto result = Update(update)->Finish();
+        auto* impl = Update(update);
+        auto result = impl->Finish();
         *ok = result.value("ok", false) ? 1 : 0;
+        impl->EndIndicator(*ok != 0);
         if (result.is_null()) {
             CopyText("internal", reason, reasonSize);
             CopyText("The update ended without a result.", message, messageSize);
@@ -264,6 +390,52 @@ ENDPOINT_API int endpoint_update_finish(void* update, int* ok, char* reason, int
         CopyText(app != result.end() && app->is_object() ? Text(*app, "version") : std::string(), application,
                  applicationSize);
     });
+}
+
+// After an update: the application says the new version works, so the board
+// keeps it now instead of after its 30-second check. *waiting is 0 when no
+// update waits to be confirmed (or the board has no in-field update).
+ENDPOINT_API int endpoint_update_confirm(int* waiting)
+{
+    return Call([&] {
+        *waiting = 0;
+        if (access(kInstaller, X_OK) != 0) {
+            return;
+        }
+        int output = -1;
+        pid_t pid = Spawn({"confirm"}, nullptr, &output);
+        std::string text;
+        char buffer[256];
+        ssize_t n;
+        while ((n = read(output, buffer, sizeof buffer)) != 0) {
+            if (n < 0 && errno == EINTR) {
+                continue;
+            }
+            if (n < 0) {
+                break;
+            }
+            text.append(buffer, n);
+        }
+        close(output);
+        while (waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {
+        }
+        auto result = nlohmann::json::parse(text, nullptr, false);
+        if (result.is_object() && result.value("waiting", false)) {
+            *waiting = 1;
+        }
+    });
+}
+
+// pin -1: no indicator LED; onValue: 1 when a high pin lights it, 0 when a low one does
+ENDPOINT_API int endpoint_update_set_indicator(void* update, int pin, int onValue)
+{
+    return Call([&] { Update(update)->SetIndicator(pin, onValue); });
+}
+
+// FlashAndReset failed: the indicator LED goes on
+ENDPOINT_API int endpoint_update_show_failure(void* update)
+{
+    return Call([&] { Update(update)->ShowFailure(); });
 }
 
 // Switches to what was loaded and restarts the board: on success this does

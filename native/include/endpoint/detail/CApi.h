@@ -94,6 +94,9 @@ int endpoint_update_progress(void* update, int64_t* done, int64_t* total);
 int endpoint_update_finish(void* update, int* ok, char* reason, int reasonSize, char* message, int messageSize,
                            char* firmware, int firmwareSize, char* application, int applicationSize);
 int endpoint_update_apply(char* reason, int reasonSize, char* message, int messageSize);
+int endpoint_update_confirm(int* waiting);
+int endpoint_update_set_indicator(void* update, int pin, int onValue);
+int endpoint_update_show_failure(void* update);
 int endpoint_rtc_read_time(int64_t* secondsUtc);
 int endpoint_rtc_set_time(int64_t secondsUtc);
 int endpoint_rtc_is_valid(int* valid);

@@ -16,6 +16,10 @@
 // FlashAndReset. After the restart the new version must keep running for 30
 // seconds (and the application, if it starts at boot) or the board goes back
 // to the previous version by itself.
+//
+// IndicatorPin shows a board's update without a screen: the LED blinks while
+// Load makes progress, goes on when the update fails or is stuck for 10 s,
+// and is off otherwise (also during FlashAndReset and after the restart).
 
 #pragma once
 
@@ -28,6 +32,7 @@
 #include <vector>
 
 #include "Core.h"
+#include "Gpio.h"
 #include "detail/Handle.h"
 
 namespace GHIElectronics::Endpoint::Update {
@@ -35,7 +40,7 @@ namespace GHIElectronics::Endpoint::Update {
 // The board refused an update package or could not install it. Reason() is
 // why: wrong-board, not-enough-space, invalid-signature (firmware not signed
 // by GHI Electronics), wrong-key (application not made with this board's
-// project key), older-version, firmware-too-old (the application needs newer
+// project key), firmware-too-old (the application needs newer
 // firmware), wrong-base (a changed-files package for another installed
 // version), corrupted, or internal.
 class InFieldUpdateException : public std::runtime_error {
@@ -57,20 +62,30 @@ public:
         handle_ = Handle(handle);
     }
 
-    // Accept a package older than what the board runs (false: refused)
-    bool AllowOlderVersion() const { return allowOlder_; }
-    void AllowOlderVersion(bool allow) { allowOlder_ = allow; }
+    // A pin with an LED that shows the update (none: no LED, the default): it
+    // blinks while Load makes progress, goes on when the update fails or is
+    // stuck for 10 s, and is off otherwise. The pin must be free: Load throws
+    // when it is in use. The application must not use it during the update.
+    std::optional<int> IndicatorPin() const { return indicatorPin_; }
+    void IndicatorPin(std::optional<int> pin) { indicatorPin_ = pin; }
+
+    // The pin's value that lights the LED (default: High)
+    Devices::Gpio::PinValue IndicatorActiveState() const { return indicatorActiveState_; }
+    void IndicatorActiveState(Devices::Gpio::PinValue value) { indicatorActiveState_ = value; }
 
     // Reads the whole package from stream and checks it: for this board,
     // enough space, signed by GHI Electronics (firmware), made with the project
-    // key when the board holds one (application), newer than what the board
-    // runs, not damaged. progress, if given, gets the bytes read and the
+    // key when the board holds one (application), not damaged. Any version
+    // installs: newer, the same, or older than what the board runs. progress, if given, gets the bytes read and the
     // package size. Throws InFieldUpdateException when the package is refused.
     void Load(std::istream& stream, const std::function<void(int64_t, int64_t)>& progress = {}) {
         loaded_ = false;
         firmware_.reset();
         application_.reset();
-        Core::detail::Check(endpoint_update_begin(h(), allowOlder_ ? 1 : 0));
+        Core::detail::Check(endpoint_update_set_indicator(
+            h(), indicatorPin_.value_or(-1), indicatorActiveState_ == Devices::Gpio::PinValue::High ? 1 : 0));
+        // Any version installs: newer, the same, or older than what the board runs
+        Core::detail::Check(endpoint_update_begin(h(), 1));
         std::vector<char> buffer(65536);
         int accepted = 1;
         while (accepted && stream) {
@@ -108,6 +123,17 @@ public:
     // The application version that Load loaded, or none
     std::optional<std::string> VerifyApplication() const { return application_; }
 
+    // After an update, tells the board that the new version works: the board
+    // keeps it now instead of after its 30-second check. Call it once the
+    // application has checked what matters to it (network, sensors...); if it
+    // never does, the board keeps the old rule. Returns false when no update
+    // waits to be confirmed, so it is safe to call at every start.
+    static bool Confirm() {
+        int waiting = 0;
+        Core::detail::Check(endpoint_update_confirm(&waiting));
+        return waiting != 0;
+    }
+
     // Switches to what Load loaded and restarts the board. Does not return.
     [[noreturn]] void FlashAndReset() {
         if (!loaded_) {
@@ -115,6 +141,7 @@ public:
         }
         char reason[64] = "internal", message[512] = "The update could not be applied.";
         Core::detail::Check(endpoint_update_apply(reason, sizeof reason, message, sizeof message));
+        endpoint_update_show_failure(h());
         throw InFieldUpdateException(reason, message);
     }
 
@@ -125,7 +152,8 @@ private:
     void* h() const { return handle_.Get("InFieldUpdate"); }
 
     Handle handle_;
-    bool allowOlder_ = false;
+    std::optional<int> indicatorPin_;
+    Devices::Gpio::PinValue indicatorActiveState_ = Devices::Gpio::PinValue::High;
     bool loaded_ = false;
     std::optional<std::string> firmware_;
     std::optional<std::string> application_;

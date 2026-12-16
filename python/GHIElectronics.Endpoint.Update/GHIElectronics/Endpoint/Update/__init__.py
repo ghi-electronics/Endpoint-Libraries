@@ -16,6 +16,10 @@ Load reads and checks the whole package; nothing on the board changes until
 FlashAndReset. After the restart the new version must keep running for 30
 seconds (and the application, if it starts at boot) or the board goes back to
 the previous version by itself.
+
+IndicatorPin shows a board's update without a screen: the LED blinks while
+Load makes progress, goes on when the update fails or is stuck for 10 s, and is
+off otherwise (also during FlashAndReset and after the restart).
 """
 
 import ctypes
@@ -32,7 +36,7 @@ class InFieldUpdateException(Exception):
     """The board refused an update package or could not install it. Reason is
     why: wrong-board, not-enough-space, invalid-signature (firmware not signed
     by GHI Electronics), wrong-key (application not made with this board's
-    project key), older-version, firmware-too-old (the application needs newer
+    project key), firmware-too-old (the application needs newer
     firmware), wrong-base (a changed-files package for another installed
     version), corrupted, or internal."""
 
@@ -50,8 +54,13 @@ class InFieldUpdate:
         self._firmware = None
         self._application = None
         self._loaded = False
-        self.AllowOlderVersion = False
-        """Accept a package older than what the board runs (False: refused)"""
+        self.IndicatorPin = None
+        """A pin with an LED that shows the update (None: no LED): it blinks
+        while Load makes progress, goes on when the update fails or is stuck for
+        10 s, and is off otherwise. The pin must be free: Load raises when it is
+        in use. The application must not use it during the update."""
+        self.IndicatorActiveState = 1
+        """The pin's value that lights the LED: PinValue.High (1, the default) or PinValue.Low (0)"""
 
     def _h(self):
         if self._handle is None:
@@ -62,13 +71,16 @@ class InFieldUpdate:
         """Reads the whole package from stream (a binary file or anything with
         read(), or bytes) and checks it: for this board, enough space, signed by
         GHI Electronics (firmware), made with the project key when the board
-        holds one (application), newer than what the board runs, not damaged.
+        holds one (application), not damaged. Any version installs: newer, the
+        same, or older than what the board runs.
         progress, if given, is called with the bytes read and the package size.
         Raises InFieldUpdateException when the package is refused."""
         self._loaded = False
         self._firmware = None
         self._application = None
-        native.update_begin(self._h(), 1 if self.AllowOlderVersion else 0)
+        pin = -1 if self.IndicatorPin is None else int(self.IndicatorPin)
+        native.update_set_indicator(self._h(), pin, 1 if int(self.IndicatorActiveState) else 0)
+        native.update_begin(self._h(), 1)  # any version installs: newer, the same, or older
         if isinstance(stream, (bytes, bytearray, memoryview)):
             data = bytes(stream)
             chunks = (data[i:i + _CHUNK] for i in range(0, len(data), _CHUNK))
@@ -105,6 +117,17 @@ class InFieldUpdate:
         """The application version that Load loaded, or None"""
         return self._application
 
+    @staticmethod
+    def Confirm():
+        """After an update, tells the board that the new version works: the
+        board keeps it now instead of after its 30-second check. Call it once
+        the application has checked what matters to it (network, sensors...);
+        if it never does, the board keeps the old rule. Returns False when no
+        update waits to be confirmed, so it is safe to call at every start."""
+        waiting = native.out_int()
+        native.update_confirm(native.ref(waiting))
+        return bool(waiting.value)
+
     def FlashAndReset(self):
         """Switches to what Load loaded and restarts the board. Does not return."""
         if not self._loaded:
@@ -112,6 +135,10 @@ class InFieldUpdate:
         reason = ctypes.create_string_buffer(b"internal", 64)
         message = ctypes.create_string_buffer(b"The update could not be applied.", 512)
         native.update_apply(reason, 64, message, 512)
+        try:
+            native.update_show_failure(self._h())
+        except Exception:
+            pass  # the LED cannot show it (pin taken meanwhile): the update's own error matters more
         raise InFieldUpdateException(reason.value.decode(), message.value.decode(errors="replace"))
 
     def Dispose(self):
