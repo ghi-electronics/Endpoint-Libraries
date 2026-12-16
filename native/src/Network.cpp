@@ -3,6 +3,7 @@
 #include <arpa/inet.h>
 #include <csignal>
 #include <dirent.h>
+#include <fcntl.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <sys/wait.h>
@@ -20,6 +21,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "AccessPoint.h"
 #include "Errors.h"
 
 namespace GHIElectronics::Endpoint::Internal::Network {
@@ -40,9 +42,18 @@ bool g_hasApplied[2] = {false, false};
 // (together with the gateway/route helpers) is defined later for grouping.
 int MetricForType(Type type);
 
+// Runs a system tool and waits for it. Its output goes nowhere: the
+// customer's program prints its own lines, not the tools' ("Successfully
+// initialized wpa_supplicant", ...)
 void RunAndWait(const char* path, char* const argv[]) {
     pid_t child = fork();
     if (child == 0) {
+        int null = open("/dev/null", O_RDWR);
+        if (null >= 0) {
+            dup2(null, 0);
+            dup2(null, 1);
+            dup2(null, 2);
+        }
         execv(path, argv);
         _exit(127);
     }
@@ -259,6 +270,43 @@ void ApplyStatic(const std::string& iface, Type type,
     }
 }
 
+// Loads the driver of every USB device that has none ("usb:v0BDAp8176..."
+// in its modalias; modprobe finds the module), as the agent does at boot
+void LoadUsbDrivers() {
+    DIR* folder = opendir("/sys/bus/usb/devices");
+    if (folder == nullptr) {
+        return;
+    }
+    while (dirent* entry = readdir(folder)) {
+        std::string device = std::string("/sys/bus/usb/devices/") + entry->d_name;
+        std::ifstream file(device + "/modalias");
+        std::string alias;
+        if (std::getline(file, alias) && alias.rfind("usb:", 0) == 0 &&
+            access((device + "/driver").c_str(), F_OK) != 0) {
+            char* argv[] = {const_cast<char*>("modprobe"), const_cast<char*>("-q"),
+                            const_cast<char*>(alias.c_str()), nullptr};
+            RunAndWait("/sbin/modprobe", argv);
+        }
+    }
+    closedir(folder);
+}
+
+// Stops the interface's wpa_supplicant and waits until it is gone: a new one
+// started at once finds the old control socket and quits ("ctrl_iface
+// exists"), which left no network at all
+void StopWpaSupplicant(const std::string& iface) {
+    char iface_buf[IFNAMSIZ];
+    std::snprintf(iface_buf, sizeof iface_buf, "%s", iface.c_str());
+    char* argv[] = {const_cast<char*>("wpa_cli"), const_cast<char*>("-i"), iface_buf,
+                    const_cast<char*>("terminate"), nullptr};
+    RunAndWait("/usr/sbin/wpa_cli", argv);
+    std::string control = "/var/run/wpa_supplicant/" + iface;
+    for (int i = 0; i < 60 && access(control.c_str(), F_OK) == 0; i++) {
+        usleep(50 * 1000);
+    }
+    unlink(control.c_str());  // left by one that did not end cleanly
+}
+
 void StartWpaSupplicant(const std::string& iface, const std::string& ssid,
                         const std::string& password, const std::string& security) {
     std::string conf_path = "/run/wpa_supplicant." + iface + ".conf";
@@ -275,11 +323,7 @@ void StartWpaSupplicant(const std::string& iface, const std::string& ssid,
     }
     char iface_buf[IFNAMSIZ];
     std::snprintf(iface_buf, sizeof iface_buf, "%s", iface.c_str());
-    {
-        char* argv[] = {const_cast<char*>("wpa_cli"), const_cast<char*>("-i"),
-                        iface_buf, const_cast<char*>("terminate"), nullptr};
-        RunAndWait("/usr/sbin/wpa_cli", argv);
-    }
+    StopWpaSupplicant(iface);
     char pidfile[64];
     std::snprintf(pidfile, sizeof pidfile, "/var/run/wpa_supplicant.%s.pid", iface.c_str());
     char conf_buf[256];
@@ -295,14 +339,18 @@ void StartWpaSupplicant(const std::string& iface, const std::string& ssid,
 // wpa_supplicant) and hands out addresses with udhcpd.
 void StartWpaSupplicantAccessPoint(const std::string& iface, const std::string& ssid,
                                    const std::string& password, const std::string& security,
-                                   int channel) {
+                                   int channel, int maxClients, bool hidden) {
     std::string conf_path = "/run/wpa_supplicant." + iface + ".conf";
     {
         std::ofstream conf(conf_path);
         conf << "ctrl_interface=/var/run/wpa_supplicant\n";
         conf << "ap_scan=2\n";
+        conf << "max_num_sta=" << maxClients << "\n";
         conf << "network={\n  ssid=\"" << ssid << "\"\n  mode=2\n";
         conf << "  frequency=" << (2407 + 5 * channel) << "\n";
+        if (hidden) {
+            conf << "  ignore_broadcast_ssid=1\n";
+        }
         if (security == "none" || security == "open") {
             conf << "  key_mgmt=NONE\n";
         } else {
@@ -313,11 +361,7 @@ void StartWpaSupplicantAccessPoint(const std::string& iface, const std::string& 
     }
     char iface_buf[IFNAMSIZ];
     std::snprintf(iface_buf, sizeof iface_buf, "%s", iface.c_str());
-    {
-        char* argv[] = {const_cast<char*>("wpa_cli"), const_cast<char*>("-i"),
-                        iface_buf, const_cast<char*>("terminate"), nullptr};
-        RunAndWait("/usr/sbin/wpa_cli", argv);
-    }
+    StopWpaSupplicant(iface);
     char pidfile[64];
     std::snprintf(pidfile, sizeof pidfile, "/var/run/wpa_supplicant.%s.pid", iface.c_str());
     char conf_buf[256];
@@ -329,13 +373,24 @@ void StartWpaSupplicantAccessPoint(const std::string& iface, const std::string& 
     RunAndWait("/usr/sbin/wpa_supplicant", argv);
 }
 
+// Stops the process a pid file names, if it is still that program
+// ("/var/run/udhcpd.wlan0.pid" names an udhcpd): a stale file must not stop
+// another process that got the same id
 void StopPidFile(const std::string& pidfile) {
     std::ifstream f(pidfile);
     int pid = 0;
     f >> pid;
-    if (pid > 0) {
+    if (pid <= 0) {
+        return;
+    }
+    std::string base = pidfile.substr(pidfile.rfind('/') + 1);
+    std::string program = base.substr(0, base.find('.'));
+    std::string comm;
+    std::ifstream("/proc/" + std::to_string(pid) + "/comm") >> comm;
+    if (comm == program) {
         kill(pid, SIGTERM);
     }
+    unlink(pidfile.c_str());
 }
 
 // Hands out addresses to the devices that join the board's access point:
@@ -369,13 +424,13 @@ void StartDhcpServer(const std::string& iface, const std::string& ip, const std:
         conf << "interface " << iface << "\n";
         conf << "start " << text(first) << "\nend " << text(end) << "\n";
         conf << "option subnet " << mask << "\n";
-        conf << "lease_file " << leases << "\npidfile " << pidfile << "\n";
+        conf << "lease_file " << leases << "\n";
+        // The lease file is current within 2 s: GetConnectedClients reads
+        // the devices' addresses and names from it
+        conf << "auto_time 2\n";
     }
     { std::ofstream touch(leases, std::ios::app); }
-    char conf_buf[256];
-    std::snprintf(conf_buf, sizeof conf_buf, "%s", conf_path.c_str());
-    char* argv[] = {const_cast<char*>("udhcpd"), conf_buf, nullptr};
-    RunAndWait("/usr/sbin/udhcpd", argv);
+    AccessPoint::StartDhcpServer(conf_path, pidfile);
 }
 
 // "onBoard" or "usb" for an Ethernet interface: USB adapters sit under a USB
@@ -637,6 +692,18 @@ void Enable(Type type, const std::string& sectionJson) {
     // non-functional netdev.
     auto candidates = MatchingInterfaces(type, section);
     if (candidates.empty()) {
+        // A USB adapter plugged in before power-on may have no driver yet: a
+        // program that starts at boot can run before the agent's driver
+        // loader (which waits 3 s so the boot stays fast). Load the drivers
+        // of the USB devices that have none, then give the interface up to
+        // 10 s to appear (some drivers make it after loading firmware).
+        LoadUsbDrivers();
+        for (int waited = 0; candidates.empty() && waited < 10000; waited += 200) {
+            usleep(200 * 1000);
+            candidates = MatchingInterfaces(type, section);
+        }
+    }
+    if (candidates.empty()) {
         throw EndpointError(ErrorKind::InvalidOperation,
                             std::string("no ") + SectionKey(type) +
                             " interface is currently present");
@@ -646,6 +713,8 @@ void Enable(Type type, const std::string& sectionJson) {
     std::string ssid, password, security;
     bool accessPoint = false;
     int channel = 6;
+    int maxClients = 8;
+    bool hidden = false;
     if (type == Type::Wifi) {
         ssid = JsonString(section, "ssid");
         if (ssid.empty()) {
@@ -657,7 +726,13 @@ void Enable(Type type, const std::string& sectionJson) {
         accessPoint = JsonString(section, "mode") == "accessPoint";
         auto ch = section.find("channel");
         if (ch != section.end() && ch->is_number_integer()) channel = ch->get<int>();
+        auto max = section.find("maxClients");
+        if (max != section.end() && max->is_number_integer()) maxClients = max->get<int>();
+        hidden = JsonBool(section, "hidden", false);
         if (accessPoint) {
+            if (maxClients < 1 || maxClients > 64) {
+                throw EndpointError(ErrorKind::ArgumentOutOfRange, "MaxClients must be 1 to 64");
+            }
             if (channel < 1 || channel > 13) {
                 throw EndpointError(ErrorKind::ArgumentOutOfRange, "the WiFi channel must be 1 to 13");
             }
@@ -681,7 +756,7 @@ void Enable(Type type, const std::string& sectionJson) {
     for (const auto& candidate : candidates) {
         if (type == Type::Wifi) {
             if (accessPoint) {
-                StartWpaSupplicantAccessPoint(candidate, ssid, password, security, channel);
+                StartWpaSupplicantAccessPoint(candidate, ssid, password, security, channel, maxClients, hidden);
             } else {
                 StartWpaSupplicant(candidate, ssid, password, security);
             }
@@ -747,6 +822,11 @@ void Disable(Type type) {
     if (iface.empty()) return;
     StopDhcp(iface);
     StopPidFile("/var/run/udhcpd." + iface + ".pid");
+    AccessPoint::StopDhcpServer("/run/udhcpd." + iface + ".conf");
+    if (type == Type::Wifi) {
+        // Leaves the network, or stops the access point
+        StopWpaSupplicant(iface);
+    }
     LinkSet(iface, "down");
 }
 

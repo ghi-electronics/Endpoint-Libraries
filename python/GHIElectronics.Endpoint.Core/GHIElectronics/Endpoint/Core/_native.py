@@ -55,6 +55,8 @@ _out_int64 = ctypes.POINTER(ctypes.c_int64)
 GpioCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_int)
 # Called on libendpoint's storage thread: (context, drive handle, status, volume label)
 StorageCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_int, ctypes.c_char_p)
+# void(context, connected, clientJson): a device joined or left the WiFi access point
+NetworkClientCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p)
 _hdc = ctypes.c_ssize_t
 # Called on libendpoint's USB thread: (context, status, device id, type, vendor id, product id,
 # device name, manufacturer, product, serial number)
@@ -291,6 +293,11 @@ _FUNCTIONS = {
     "network_disable": [_int],
     "network_is_enabled": [_int, _out_int],
     "network_is_connected": [_int, _out_int],
+    "network_ap_supported": [_out_int],
+    "network_ap_clients": [_buffer, _int, _out_int],
+    "network_ap_disconnect_client": [_text],
+    "network_ap_watch": [NetworkClientCallback, ctypes.c_void_p, _out_handle],
+    "network_ap_unwatch": [_handle],
     "display_enable": [],
     "display_enable_json": [_text],
     "display_disable": [],

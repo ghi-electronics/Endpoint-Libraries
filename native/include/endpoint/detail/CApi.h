@@ -327,6 +327,8 @@ typedef struct {
     int port;      // Ethernet only: 0=OnBoard, 1=Usb
     int mode;      // WiFi only: 0=Client, 1=AccessPoint
     int channel;   // WiFi access point only: 1-13
+    int max_clients;   // WiFi access point only: 1-64 devices
+    int ssid_hidden;   // WiFi access point only: 1 = the network name is not broadcast
 } endpoint_network_settings_t;
 
 // get reads the saved settings (/config/network.json); set saves them there
@@ -334,6 +336,19 @@ typedef struct {
 int endpoint_network_get_interface_settings(int type, endpoint_network_settings_t* out);
 int endpoint_network_set_interface_settings(int type, const endpoint_network_settings_t* in);
 int endpoint_network_enable_settings(int type, const endpoint_network_settings_t* in);
+
+// The board's WiFi access point. A client is JSON: {"macAddress", "address"
+// (or null), "hostName" (or null), "signalStrength" (dBm), "connectedSeconds"}.
+// clients writes a JSON array; *needed is its size with the ending zero (call
+// again with a bigger buffer when it is larger than size). watch calls back
+// on its own thread: connected 1 once the device has an address (or after
+// 10 s), 0 when it leaves.
+typedef void (*endpoint_network_client_callback)(void* context, int connected, const char* clientJson);
+int endpoint_network_ap_supported(int* supported);
+int endpoint_network_ap_clients(char* json, int size, int* needed);
+int endpoint_network_ap_disconnect_client(const char* macAddress);
+int endpoint_network_ap_watch(endpoint_network_client_callback callback, void* context, void** watcher);
+int endpoint_network_ap_unwatch(void* watcher);
 
 // Display: the built-in Parallel panel connected to the SoC's LCD controller.
 // Programs talk to it through the DisplayController abstract class in each

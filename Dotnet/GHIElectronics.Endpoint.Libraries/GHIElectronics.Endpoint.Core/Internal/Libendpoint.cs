@@ -348,6 +348,22 @@ namespace GHIElectronics.Endpoint.Core.Internal {
         [LibraryImport(Library, EntryPoint = "endpoint_network_enable_json", StringMarshalling = StringMarshalling.Utf8)]
         public static partial int NetworkEnableJson(int type, string sectionJson);
 
+        // The board's WiFi access point: its devices as JSON (see CApi.h)
+        [LibraryImport(Library, EntryPoint = "endpoint_network_ap_supported")]
+        public static partial int NetworkApSupported(out int supported);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_network_ap_clients")]
+        public static partial int NetworkApClients(byte* json, int size, out int needed);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_network_ap_disconnect_client", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int NetworkApDisconnectClient(string macAddress);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_network_ap_watch")]
+        public static partial int NetworkApWatch(delegate* unmanaged<nint, int, byte*, void> callback, nint context, out nint watcher);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_network_ap_unwatch")]
+        public static partial int NetworkApUnwatch(nint watcher);
+
         [LibraryImport(Library, EntryPoint = "endpoint_network_disable")]
         public static partial int NetworkDisable(int type);
 

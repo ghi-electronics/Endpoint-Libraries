@@ -22,13 +22,16 @@ standard Python surface (``socket``, ``ipaddress``).
 
 import copy
 import ctypes
+import datetime
 import json
 import os
 import tempfile
 import threading
 from enum import IntEnum
 
-from GHIElectronics.Endpoint.Core._native import native
+from GHIElectronics.Endpoint.Core._errors import InvalidOperationException
+from GHIElectronics.Endpoint.Core._event import Event
+from GHIElectronics.Endpoint.Core._native import NetworkClientCallback, native
 
 
 _CONFIG_PATH = "/config/network.json"
@@ -109,6 +112,8 @@ class WiFiNetworkInterfaceSettings(NetworkInterfaceSettings):
         self.Security = WiFiSecurityType.Wpa2
         self.Mode = WiFiMode.Client
         self.Channel = 6               # access point only, 1 to 13
+        self.MaxClients = 8            # access point only: the devices it accepts at once, 1 to 64
+        self.IsSsidHidden = False      # access point only: the network name is not broadcast
 
 
 # This program's settings, one network.json section per type: the saved
@@ -125,6 +130,52 @@ def _current_section(type_):
         return _current[type_]
 
 
+class WiFiClient:
+    """A device connected to the board's WiFi access point."""
+
+    def __init__(self, macAddress, address, hostName, signalStrength, connectedTime):
+        self.MacAddress = macAddress          # "9e:6d:ac:bc:19:ba" (phones often use a random one per network)
+        self.Address = address                # "192.168.4.100", or None while the device has none
+        self.HostName = hostName              # the name the device gave when it asked for an address, or None
+        self.SignalStrength = signalStrength  # dBm, for example -40 (closer to 0 is stronger)
+        self.ConnectedTime = connectedTime    # datetime.timedelta
+
+    def __repr__(self):
+        return f"WiFiClient({self.MacAddress}, {self.Address}, {self.HostName}, {self.SignalStrength} dBm)"
+
+
+class WiFiClientEventArgs:
+    """Event data for NetworkController.ClientConnected and ClientDisconnected"""
+
+    def __init__(self, client):
+        self.Client = client
+
+
+def _client_from(data):
+    return WiFiClient(data.get("macAddress") or "", data.get("address"), data.get("hostName"),
+                      int(data.get("signalStrength") or 0),
+                      datetime.timedelta(seconds=int(data.get("connectedSeconds") or 0)))
+
+
+class _WatchedEvent(Event):
+    """An event that tells its controller when handlers come and go: the
+    library listens for access point devices only while someone listens."""
+
+    def __init__(self, changed):
+        super().__init__()
+        self._changed = changed
+
+    def __iadd__(self, handler):
+        super().__iadd__(handler)
+        self._changed()
+        return self
+
+    def __isub__(self, handler):
+        super().__isub__(handler)
+        self._changed()
+        return self
+
+
 class NetworkController:
     """One of the board's network interfaces, by type (Ethernet, WiFi).
     :meth:`FromType` always returns a controller - the controller
@@ -136,6 +187,10 @@ class NetworkController:
 
     def __init__(self, type_):
         self.Type = type_
+        self._client_connected = _WatchedEvent(self._update_watch)
+        self._client_disconnected = _WatchedEvent(self._update_watch)
+        self._watcher = None
+        self._watch_callback = None
         self._section = _SECTION_KEYS[type_]
 
     @staticmethod
@@ -174,8 +229,10 @@ class NetworkController:
 
     @property
     def IsConnected(self):
-        """True if the interface has carrier (cable plugged / associated)
-        AND an IPv4 address."""
+        """Ready to use: the link is up (Ethernet: a cable is plugged in;
+        WiFi: joined to the network, or the access point is on) and the
+        interface has an IPv4 address. It does not tell whether the Internet
+        can be reached."""
         result = ctypes.c_int()
         native.network_is_connected(int(self.Type), native.ref(result))
         return result.value != 0
@@ -208,6 +265,9 @@ class NetworkController:
             s.Mode = WiFiMode.AccessPoint if section.get("mode") == "accessPoint" else WiFiMode.Client
             channel = section.get("channel")
             s.Channel = channel if isinstance(channel, int) else 6
+            max_clients = section.get("maxClients")
+            s.MaxClients = max_clients if isinstance(max_clients, int) else 8
+            s.IsSsidHidden = section.get("hidden") is True
         else:
             s = EthernetNetworkInterfaceSettings()
             s.Port = EthernetPort.Usb if section.get("port") == "usb" else EthernetPort.OnBoard
@@ -247,11 +307,88 @@ class NetworkController:
             section["security"] = settings.Security.name.lower().rstrip("_")
             section["mode"] = "accessPoint" if settings.Mode == WiFiMode.AccessPoint else "client"
             section["channel"] = int(settings.Channel)
+            section["maxClients"] = int(settings.MaxClients)
+            section["hidden"] = bool(settings.IsSsidHidden)
         if isinstance(settings, EthernetNetworkInterfaceSettings):
             section["port"] = "usb" if settings.Port == EthernetPort.Usb else "onBoard"
 
         with _current_lock:
             _current[self.Type] = section
+
+    # ---- The board's access point (WiFi, Mode = AccessPoint) ----
+
+    def _require_wifi(self):
+        if self.Type != NetworkType.Wifi:
+            raise InvalidOperationException("Only the WiFi controller has an access point.")
+
+    @property
+    def IsAccessPointSupported(self):
+        """Whether the WiFi adapter can make an access point: not every USB
+        WiFi adapter can. False when none is plugged in."""
+        self._require_wifi()
+        supported = native.out_int()
+        native.network_ap_supported(native.ref(supported))
+        return bool(supported.value)
+
+    def GetConnectedClients(self):
+        """The devices connected to the access point now (a list of
+        WiFiClient); empty when it is not running."""
+        self._require_wifi()
+        size = 4096
+        while True:
+            buffer = ctypes.create_string_buffer(size)
+            needed = native.out_int()
+            native.network_ap_clients(buffer, size, native.ref(needed))
+            if needed.value <= size:
+                break
+            size = needed.value
+        return [_client_from(item) for item in json.loads(buffer.value.decode() or "[]")]
+
+    def DisconnectClient(self, macAddress):
+        """Pushes a device off the access point; it may connect again.
+        macAddress: "aa:bb:cc:dd:ee:ff"."""
+        self._require_wifi()
+        native.network_ap_disconnect_client(str(macAddress).encode())
+
+    @property
+    def ClientConnected(self):
+        """A device connected: handler(sender, e) with e.Client, raised once the
+        device has an address from the board (or 10 s after it connected
+        without asking for one), on the library's thread. Add with +=."""
+        self._require_wifi()
+        return self._client_connected
+
+    @ClientConnected.setter
+    def ClientConnected(self, value):
+        if value is not self._client_connected:
+            raise TypeError("Use += and -= to add and remove an event handler")
+
+    @property
+    def ClientDisconnected(self):
+        """A device left the access point (or it stopped): handler(sender, e)
+        with e.Client, on the library's thread. Add with +=."""
+        self._require_wifi()
+        return self._client_disconnected
+
+    @ClientDisconnected.setter
+    def ClientDisconnected(self, value):
+        if value is not self._client_disconnected:
+            raise TypeError("Use += and -= to add and remove an event handler")
+
+    def _update_watch(self):
+        wanted = len(self._client_connected) > 0 or len(self._client_disconnected) > 0
+        if wanted and self._watcher is None:
+            def changed(context, connected, client_json):
+                e = WiFiClientEventArgs(_client_from(json.loads(client_json.decode())))
+                (self._client_connected if connected else self._client_disconnected)(self, e)
+            self._watch_callback = NetworkClientCallback(changed)  # kept: the library calls it
+            handle = native.out_handle()
+            native.network_ap_watch(self._watch_callback, None, native.ref(handle))
+            self._watcher = handle
+        elif not wanted and self._watcher is not None:
+            native.network_ap_unwatch(self._watcher)
+            self._watcher = None
+            self._watch_callback = None
 
     def Save(self):
         """Saves this program's settings for this type to

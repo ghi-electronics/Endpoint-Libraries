@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -171,7 +172,9 @@ namespace GHIElectronics.Endpoint.Devices.Network {
             }
         }
 
-        /// <summary>True if the interface currently has an IPv4 address.</summary>
+        /// <summary>
+        /// Ready to use: the link is up (Ethernet: a cable is plugged in; WiFi: joined to the network, or the access point is on) and the interface has an IPv4 address. It does not tell whether the Internet can be reached.
+        /// </summary>
         public bool IsConnected {
             get {
                 if (UseGenericFallback) {
@@ -232,6 +235,8 @@ namespace GHIElectronics.Endpoint.Devices.Network {
                     Security = ParseSecurity(section["security"]?.GetValue<string>()),
                     Mode = section["mode"]?.GetValue<string>() == "accessPoint" ? WiFiMode.AccessPoint : WiFiMode.Client,
                     Channel = section["channel"]?.GetValue<int>() ?? 6,
+                    MaxClients = section["maxClients"]?.GetValue<int>() ?? 8,
+                    IsSsidHidden = section["hidden"]?.GetValue<bool>() ?? false,
                 }
                 : new EthernetNetworkInterfaceSettings {
                     Port = section["port"]?.GetValue<string>() == "usb" ? EthernetPort.Usb : EthernetPort.OnBoard,
@@ -300,6 +305,8 @@ namespace GHIElectronics.Endpoint.Devices.Network {
                 section["security"] = wifi.Security.ToString().ToLowerInvariant();
                 section["mode"] = wifi.Mode == WiFiMode.AccessPoint ? "accessPoint" : "client";
                 section["channel"] = wifi.Channel;
+                section["maxClients"] = wifi.MaxClients;
+                section["hidden"] = wifi.IsSsidHidden;
             }
             if (settings is EthernetNetworkInterfaceSettings ethernet) {
                 section["port"] = ethernet.Port == EthernetPort.Usb ? "usb" : "onBoard";
@@ -308,6 +315,127 @@ namespace GHIElectronics.Endpoint.Devices.Network {
             lock (settingsLock) {
                 current[(int)this.Type] = section;
             }
+        }
+
+        // ---- The board's access point (WiFi, Mode = AccessPoint) ----
+
+        private readonly object eventLock = new();
+        private WiFiClientEventHandler? clientConnected;
+        private WiFiClientEventHandler? clientDisconnected;
+        private nint watcher;
+        private GCHandle self;
+
+        /// <summary>
+        /// Whether the WiFi adapter can make an access point: not every USB WiFi
+        /// adapter can. False when none is plugged in.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">This is not the WiFi controller.</exception>
+        public bool IsAccessPointSupported {
+            get {
+                this.RequireWifi();
+                Libendpoint.Check(Libendpoint.NetworkApSupported(out int supported));
+                return supported != 0;
+            }
+        }
+
+        /// <summary>The devices connected to the access point now; none when it is not running.</summary>
+        /// <exception cref="InvalidOperationException">This is not the WiFi controller.</exception>
+        public IReadOnlyList<WiFiClient> GetConnectedClients() {
+            this.RequireWifi();
+            var buffer = new byte[4096];
+            int needed;
+            fixed (byte* p = buffer) {
+                Libendpoint.Check(Libendpoint.NetworkApClients(p, buffer.Length, out needed));
+            }
+            if (needed > buffer.Length) {
+                buffer = new byte[needed];
+                fixed (byte* p = buffer) {
+                    Libendpoint.Check(Libendpoint.NetworkApClients(p, buffer.Length, out needed));
+                }
+            }
+            var text = Encoding.UTF8.GetString(buffer, 0, Math.Max(0, Math.Min(needed, buffer.Length) - 1));
+            var clients = new List<WiFiClient>();
+            foreach (var node in JsonNode.Parse(text)?.AsArray() ?? new JsonArray()) {
+                if (node is JsonObject client) {
+                    clients.Add(ClientFrom(client));
+                }
+            }
+            return clients;
+        }
+
+        /// <summary>Pushes a device off the access point; it may connect again.</summary>
+        /// <exception cref="InvalidOperationException">This is not the WiFi controller, the access point is not running, or the device is not connected.</exception>
+        public void DisconnectClient(PhysicalAddress macAddress) {
+            ArgumentNullException.ThrowIfNull(macAddress);
+            this.RequireWifi();
+            Libendpoint.Check(Libendpoint.NetworkApDisconnectClient(
+                string.Join(":", macAddress.GetAddressBytes().Select(b => b.ToString("x2", CultureInfo.InvariantCulture)))));
+        }
+
+        /// <summary>
+        /// A device connected to the access point. Raised once the device has an
+        /// address from the board (or 10 seconds after it connected without
+        /// asking for one), on the library's thread.
+        /// </summary>
+        public event WiFiClientEventHandler? ClientConnected {
+            add { lock (this.eventLock) { this.RequireWifi(); this.clientConnected += value; this.UpdateWatch(); } }
+            remove { lock (this.eventLock) { this.clientConnected -= value; this.UpdateWatch(); } }
+        }
+
+        /// <summary>A device left the access point (or the access point stopped), on the library's thread.</summary>
+        public event WiFiClientEventHandler? ClientDisconnected {
+            add { lock (this.eventLock) { this.RequireWifi(); this.clientDisconnected += value; this.UpdateWatch(); } }
+            remove { lock (this.eventLock) { this.clientDisconnected -= value; this.UpdateWatch(); } }
+        }
+
+        private void RequireWifi() {
+            if (this.Type != NetworkType.Wifi) {
+                throw new InvalidOperationException("Only the WiFi controller has an access point.");
+            }
+        }
+
+        // The library listens for devices while either event has a handler
+        private void UpdateWatch() {
+            bool wanted = this.clientConnected != null || this.clientDisconnected != null;
+            if (wanted && this.watcher == 0) {
+                this.self = GCHandle.Alloc(this);
+                int result = Libendpoint.NetworkApWatch(&Changed, GCHandle.ToIntPtr(this.self), out this.watcher);
+                if (result != 0) {
+                    this.self.Free();
+                    this.watcher = 0;
+                    Libendpoint.Check(result);
+                }
+            }
+            else if (!wanted && this.watcher != 0) {
+                Libendpoint.NetworkApUnwatch(this.watcher);
+                this.watcher = 0;
+                this.self.Free();
+            }
+        }
+
+        [UnmanagedCallersOnly]
+        private static void Changed(nint context, int connected, byte* clientJson) {
+            try {
+                if (GCHandle.FromIntPtr(context).Target is NetworkController controller &&
+                    JsonNode.Parse(Marshal.PtrToStringUTF8((nint)clientJson) ?? "{}") is JsonObject json) {
+                    var e = new WiFiClientEventArgs(ClientFrom(json));
+                    (connected != 0 ? controller.clientConnected : controller.clientDisconnected)?.Invoke(controller, e);
+                }
+            }
+            catch (Exception e) {
+                Console.Error.WriteLine($"Unhandled exception in a WiFi client event: {e}");
+            }
+        }
+
+        private static WiFiClient ClientFrom(JsonObject json) {
+            var mac = (string?)json["macAddress"] ?? "";
+            var address = (string?)json["address"];
+            return new WiFiClient(
+                mac.Length > 0 ? PhysicalAddress.Parse(mac.ToUpperInvariant()) : PhysicalAddress.None,
+                address != null && IPAddress.TryParse(address, out var ip) ? ip : null,
+                (string?)json["hostName"],
+                (int?)json["signalStrength"] ?? 0,
+                TimeSpan.FromSeconds((int?)json["connectedSeconds"] ?? 0));
         }
 
         /// <summary>

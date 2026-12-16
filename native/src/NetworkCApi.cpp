@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "CApi.h"
+#include "AccessPoint.h"
 #include "Network.h"
 #include "endpoint/detail/CApi.h"
 #include "Errors.h"
@@ -98,6 +99,8 @@ nlohmann::json SectionFromSettings(int type, const endpoint_network_settings_t* 
         section["security"] = secStr;
         section["mode"] = in->mode == 1 ? "accessPoint" : "client";
         section["channel"] = in->channel > 0 ? in->channel : 6;
+        section["maxClients"] = in->max_clients > 0 ? in->max_clients : 8;
+        section["hidden"] = in->ssid_hidden != 0;
     }
     return section;
 }
@@ -172,6 +175,7 @@ ENDPOINT_API int endpoint_network_get_interface_settings(int type, endpoint_netw
         out->is_dhcp_enabled = 1;
         out->security = 2;  // Wpa2 default
         out->channel = 6;
+        out->max_clients = 8;
 
         nlohmann::json config = LoadNetworkConfig();
         auto key = SettingsSectionKey(type);
@@ -217,6 +221,10 @@ ENDPOINT_API int endpoint_network_get_interface_settings(int type, endpoint_netw
         out->mode = JsonStr(section, "mode") == "accessPoint" ? 1 : 0;
         auto ch = section.find("channel");
         if (ch != section.end() && ch->is_number_integer()) out->channel = ch->get<int>();
+        auto max = section.find("maxClients");
+        if (max != section.end() && max->is_number_integer()) out->max_clients = max->get<int>();
+        auto hidden = section.find("hidden");
+        out->ssid_hidden = hidden != section.end() && hidden->is_boolean() && hidden->get<bool>() ? 1 : 0;
     });
 }
 
@@ -238,4 +246,60 @@ ENDPOINT_API int endpoint_network_set_interface_settings(int type, const endpoin
         config[key] = section;
         SaveNetworkConfig(config);
     });
+}
+
+// ---- The access point's devices ----
+
+namespace {
+
+nlohmann::json ClientJson(const Network::AccessPoint::Client& c) {
+    return {{"macAddress", c.MacAddress},
+            {"address", c.Address.empty() ? nlohmann::json(nullptr) : nlohmann::json(c.Address)},
+            {"hostName", c.HostName.empty() ? nlohmann::json(nullptr) : nlohmann::json(c.HostName)},
+            {"signalStrength", c.SignalStrength},
+            {"connectedSeconds", c.ConnectedSeconds}};
+}
+
+}  // namespace
+
+ENDPOINT_API int endpoint_network_ap_supported(int* supported) {
+    return Call([&] { *supported = Network::AccessPoint::IsSupported() ? 1 : 0; });
+}
+
+ENDPOINT_API int endpoint_network_ap_clients(char* json, int size, int* needed) {
+    return Call([&] {
+        nlohmann::json list = nlohmann::json::array();
+        for (const auto& client : Network::AccessPoint::Clients()) {
+            list.push_back(ClientJson(client));
+        }
+        std::string text = list.dump();
+        *needed = static_cast<int>(text.size()) + 1;
+        if (json != nullptr && size > 0) {
+            std::snprintf(json, static_cast<size_t>(size), "%s", text.c_str());
+        }
+    });
+}
+
+ENDPOINT_API int endpoint_network_ap_disconnect_client(const char* macAddress) {
+    return Call([&] {
+        if (macAddress == nullptr) {
+            throw EndpointError(ErrorKind::Argument, "the MAC address must not be null");
+        }
+        Network::AccessPoint::Disconnect(macAddress);
+    });
+}
+
+ENDPOINT_API int endpoint_network_ap_watch(endpoint_network_client_callback callback, void* context, void** watcher) {
+    return Call([&] {
+        if (callback == nullptr || watcher == nullptr) {
+            throw EndpointError(ErrorKind::Argument, "callback and watcher must not be null");
+        }
+        *watcher = new Network::AccessPoint::Watcher([callback, context](bool connected, const auto& client) {
+            callback(context, connected ? 1 : 0, ClientJson(client).dump().c_str());
+        });
+    });
+}
+
+ENDPOINT_API int endpoint_network_ap_unwatch(void* watcher) {
+    return Call([&] { delete static_cast<Network::AccessPoint::Watcher*>(watcher); });
 }

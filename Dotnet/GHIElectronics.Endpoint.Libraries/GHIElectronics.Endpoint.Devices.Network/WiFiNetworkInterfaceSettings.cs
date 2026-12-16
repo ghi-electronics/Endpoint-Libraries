@@ -24,5 +24,14 @@ namespace GHIElectronics.Endpoint.Devices.Network {
 
         /// <summary>The access point's channel, 1 to 13. Not used by a client. Default: 6.</summary>
         public int Channel { get; set; } = 6;
+
+        /// <summary>How many devices the access point accepts at once, 1 to 64; one more is refused. Not used by a client. Default: 8.</summary>
+        public int MaxClients { get; set; } = 8;
+
+        /// <summary>
+        /// The access point does not broadcast its name: a device joins only when its user types it.
+        /// Not used by a client. Default: false.
+        /// </summary>
+        public bool IsSsidHidden { get; set; }
     }
 }
