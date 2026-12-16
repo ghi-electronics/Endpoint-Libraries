@@ -179,6 +179,8 @@ class DigitalSignal:
         Resolution with timeouts up to about 20 s; longer timeouts make the
         steps coarser."""
         if timeout is None:
+            if isinstance(edge, PinEventTypes):
+                raise ArgumentException("Give the timeout too: Capture(count, edge, timeout)")
             edge, timeout = PinEventTypes.Rising | PinEventTypes.Falling, edge
         if count <= 0:
             raise ArgumentOutOfRangeException("count must be at least 1")

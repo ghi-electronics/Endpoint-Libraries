@@ -20,14 +20,12 @@ namespace GHIElectronics::Endpoint::Internal::Storage {
 enum class Kind : int { SdCard = 0, UsbHostMassStorage = 1 };
 enum ConnectionStatus : int { Disconnected = 0, Connected = 1, Bad = 2 };
 
-// Controller name strings. Both the 0.3.x EPM815 names and the 0.4.x
-// EPN256 names map to the same two kinds (SD card slot, USB mass
-// storage); the SoC-specific prefix only matters because older code was
-// pinned to EPM815.* and 0.4.x code uses EPN256.*.
-constexpr const char* SdCardName = "EPM815.StorageController.SdCard";
-constexpr const char* UsbHostMassStorageName = "EPM815.StorageController.UsbHostMassStorage";
-constexpr const char* SdCardName2 = "EPN256.StorageController.SdCard";
-constexpr const char* UsbHostMassStorageName2 = "EPN256.StorageController.UsbHostMassStorage";
+// Controller names: "<board>.StorageController.SdCard" and
+// "<board>.StorageController.UsbHostMassStorage", for every Endpoint board
+// (EPM815, EPN256, EPN128). They map to the same two kinds on every board;
+// the board finds its SD card slot itself (see KindOf in Storage.cpp).
+constexpr const char* SdCardSuffix = ".StorageController.SdCard";
+constexpr const char* UsbHostMassStorageSuffix = ".StorageController.UsbHostMassStorage";
 
 // The SD card slot, or the USB host (all its drives). After Enable, the
 // callback gets every drive that is connected (first the ones already

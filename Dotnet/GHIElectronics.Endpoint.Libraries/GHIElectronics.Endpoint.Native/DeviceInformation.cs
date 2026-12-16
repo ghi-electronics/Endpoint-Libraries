@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using GHIElectronics.Endpoint.Core;
 
@@ -33,15 +34,29 @@ namespace GHIElectronics.Endpoint.Native {
         /// <summary>
         /// Makes the given program start at boot. Replaces any program already set.
         /// </summary>
-        /// <param name="path">Full path to the program on the board, for example <c>/data/apps/my-app/my-app</c>.</param>
+        /// <param name="path">Full path to the program on the board, for example <c>/data/apps/my-app/my-app</c>. It runs in its own folder.</param>
         public static void EnableAutoRun(string path) {
             Directory.CreateDirectory(Path.GetDirectoryName(AutoRunFile));
-            File.WriteAllText(AutoRunFile,
-                $"{{\"path\":\"{JsonEncodedText.Encode(path)}\",\"args\":[],\"env\":{{}},\"cwd\":\"\"}}");
+            var folder = Path.GetDirectoryName(path) ?? "/";
+            var temp = AutoRunFile + ".tmp";
+            using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write)) {
+                var text = System.Text.Encoding.UTF8.GetBytes(
+                    $"{{\"path\":\"{JsonEncodedText.Encode(path)}\",\"args\":[],\"env\":{{}},\"cwd\":\"{JsonEncodedText.Encode(folder)}\"}}");
+                file.Write(text, 0, text.Length);
+                file.Flush(true);   // on the card now: a reset right after keeps it
+            }
+            File.Move(temp, AutoRunFile, true);
+            Sync();
         }
 
         /// <summary>Stops any program from starting at boot.</summary>
-        public static void DisableAutoRun() => File.Delete(AutoRunFile);
+        public static void DisableAutoRun() {
+            File.Delete(AutoRunFile);
+            Sync();   // on the card now: a reset right after keeps it
+        }
+
+        [DllImport("libc", EntryPoint = "sync")]
+        private static extern void Sync();
 
         /// <summary>The program set to start at boot, or <c>null</c> if there is none.</summary>
         public static string AutoRun {
@@ -62,10 +77,12 @@ namespace GHIElectronics.Endpoint.Native {
         /// a different file on every board. Same answer as "endpoint-cli info".
         /// </remarks>
         public static bool SdBoot() {
-            // "/dev/mmcblk1p4 / ext4 ..." -> mmcblk1p4 -> the disk mmcblk1
-            var root = File.ReadLines("/proc/mounts")
-                .Select(line => line.Split(' '))
-                .FirstOrDefault(fields => fields.Length > 1 && fields[1] == "/");
+            // The card holding the board's storage: "/dev/mmcblk1p6 /storage ext4 ..." ->
+            // mmcblk1p6 -> the disk mmcblk1. The root itself is a system image file
+            // (/dev/loop0) on firmware with in-field update, so it says nothing.
+            var mounts = File.ReadLines("/proc/mounts").Select(line => line.Split(' ')).ToList();
+            var root = mounts.FirstOrDefault(fields => fields.Length > 1 && fields[1] == "/storage")
+                       ?? mounts.FirstOrDefault(fields => fields.Length > 1 && fields[1] == "/");
             if (root == null || !root[0].StartsWith("/dev/")) return false;
 
             var partition = root[0].Substring("/dev/".Length);

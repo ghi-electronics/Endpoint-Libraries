@@ -156,6 +156,7 @@ _FUNCTIONS = {
     "dac_last_written_value": [_handle, _out_int],
     "watchdog_create": [_out_handle],
     "watchdog_dispose": [_handle],
+    "watchdog_check_name": [_text],
     "watchdog_max_timeout": [_out_int],
     "watchdog_is_enabled": [_handle, _out_int],
     "watchdog_enable": [_handle, _int],

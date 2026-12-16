@@ -134,8 +134,14 @@ ENDPOINT_API int endpoint_network_enable_settings(int type, const endpoint_netwo
         if (in == nullptr) {
             throw EndpointError(ErrorKind::Argument, "settings must not be null");
         }
-        Network::Enable(static_cast<Network::Type>(type),
-                        SectionFromSettings(type, in, nlohmann::json::object()).dump());
+        // On top of the saved section, as .NET and Python do: keys the struct
+        // does not carry stay as the file has them
+        nlohmann::json config = LoadNetworkConfig();
+        auto key = SettingsSectionKey(type);
+        nlohmann::json section = (key[0] != '\0' && config.contains(key) && config[key].is_object())
+                                     ? config[key]
+                                     : nlohmann::json::object();
+        Network::Enable(static_cast<Network::Type>(type), SectionFromSettings(type, in, section).dump());
     });
 }
 

@@ -750,6 +750,16 @@ class EPN128:
             PB10 = 26  # ADC0 channel 2
             PB11 = 27  # ADC0 channel 3
 
+    class StorageController:
+        """Storage controller name strings, for
+        GHIElectronics.Endpoint.Devices.Storage.StorageController.FromName.
+        Mirrors .NET's EPN128.StorageController:
+
+            usb = StorageController.FromName(EPN128.StorageController.UsbHostMassStorage)
+        """
+        SdCard = "EPN128.StorageController.SdCard"
+        UsbHostMassStorage = "EPN128.StorageController.UsbHostMassStorage"
+
     class Watchdog:
         """The watchdog, for GHIElectronics.Endpoint.Devices.Watchdog
         (same API as EPN256.Watchdog and EPM815.Watchdog)."""

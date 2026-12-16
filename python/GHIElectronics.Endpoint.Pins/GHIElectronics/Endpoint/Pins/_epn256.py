@@ -903,6 +903,13 @@ class EPN256:
         SdCard = "EPN256.StorageController.SdCard"
         UsbHostMassStorage = "EPN256.StorageController.UsbHostMassStorage"
 
+    class Watchdog:
+        """The watchdog, for GHIElectronics.Endpoint.Devices.Watchdog
+        (same API as EPN128.Watchdog and EPM815.Watchdog)."""
+
+        Id = "EPN256.Watchdog"
+        """The watchdog's name, for WatchdogController.FromName"""
+
     class Adc:
         """The analog inputs, for GHIElectronics.Endpoint.Devices.Adc's
         AdcController. MA35D1's EADC0 is the general-purpose 12-bit ADC, 8

@@ -15,7 +15,8 @@ application packages ("endpoint-cli pack app").
 Load reads and checks the whole package; nothing on the board changes until
 FlashAndReset. After the restart the new version must keep running for 30
 seconds (and the application, if it starts at boot) or the board goes back to
-the previous version by itself.
+the previous version by itself. The application can end that wait early with
+InFieldUpdate.Confirm().
 
 IndicatorPin shows a board's update without a screen: the LED blinks while
 Load makes progress, goes on when the update fails or is stuck for 10 s, and is
@@ -87,27 +88,38 @@ class InFieldUpdate:
         else:
             chunks = iter(lambda: stream.read(_CHUNK), b"")
         accepted = native.out_int()
-        for chunk in chunks:
-            if not chunk:
-                break
-            native.update_write(self._h(), bytes(chunk), len(chunk), native.ref(accepted))
-            if progress is not None:
-                done, total = native.out_int64(), native.out_int64()
-                native.update_progress(self._h(), native.ref(done), native.ref(total))
-                progress(done.value, total.value)
-            if not accepted.value:
-                break
+        try:
+            for chunk in chunks:
+                if not chunk:
+                    break
+                native.update_write(self._h(), bytes(chunk), len(chunk), native.ref(accepted))
+                if progress is not None:
+                    done, total = native.out_int64(), native.out_int64()
+                    native.update_progress(self._h(), native.ref(done), native.ref(total))
+                    progress(done.value, total.value)
+                if not accepted.value:
+                    break
+        except BaseException:
+            # The stream or progress failed: end the board's side now (it refuses
+            # the cut package, frees the update for others, and the LED shows it)
+            self._finish()
+            raise
+        ok, reason, message, firmware, application = self._finish()
+        if not ok:
+            raise InFieldUpdateException(reason, message)
+        self._firmware = firmware or None
+        self._application = application or None
+        self._loaded = True
+
+    def _finish(self):
         ok = native.out_int()
         reason = ctypes.create_string_buffer(64)
         message = ctypes.create_string_buffer(512)
         firmware = ctypes.create_string_buffer(64)
         application = ctypes.create_string_buffer(64)
         native.update_finish(self._h(), native.ref(ok), reason, 64, message, 512, firmware, 64, application, 64)
-        if not ok.value:
-            raise InFieldUpdateException(reason.value.decode(), message.value.decode(errors="replace"))
-        self._firmware = firmware.value.decode() or None
-        self._application = application.value.decode() or None
-        self._loaded = True
+        return (bool(ok.value), reason.value.decode(), message.value.decode(errors="replace"),
+                firmware.value.decode(), application.value.decode())
 
     def VerifyFirmware(self):
         """The firmware version that Load loaded, or None"""

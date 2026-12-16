@@ -70,7 +70,7 @@ namespace GHIElectronics.Endpoint.Devices.Storage {
             }
         }
 
-        /// <summary>EPM815.StorageController.SdCard or EPM815.StorageController.UsbHostMassStorage</summary>
+        /// <summary>The board's StorageController.SdCard or StorageController.UsbHostMassStorage, for example EPM815.StorageController.SdCard (EPN256 and EPN128 have the same)</summary>
         public static StorageController FromName(string name) => new(name);
 
         /// <summary>The name this controller was created with (e.g. <c>EPM815.StorageController.SdCard</c>).</summary>

@@ -15,7 +15,8 @@
 // Load reads and checks the whole package; nothing on the board changes until
 // FlashAndReset. After the restart the new version must keep running for 30
 // seconds (and the application, if it starts at boot) or the board goes back
-// to the previous version by itself.
+// to the previous version by itself. The application can end that wait early
+// with InFieldUpdate::Confirm().
 //
 // IndicatorPin shows a board's update without a screen: the LED blinks while
 // Load makes progress, goes on when the update fails or is stuck for 10 s,
@@ -88,23 +89,33 @@ public:
         Core::detail::Check(endpoint_update_begin(h(), 1));
         std::vector<char> buffer(65536);
         int accepted = 1;
-        while (accepted && stream) {
-            stream.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
-            auto n = static_cast<int>(stream.gcount());
-            if (n <= 0) {
-                break;
-            }
-            Core::detail::Check(endpoint_update_write(h(), buffer.data(), n, &accepted));
-            if (progress) {
-                int64_t done = 0, total = 0;
-                Core::detail::Check(endpoint_update_progress(h(), &done, &total));
-                progress(done, total);
-            }
-        }
         int ok = 0;
         char reason[64], message[512], firmware[64], application[64];
-        Core::detail::Check(endpoint_update_finish(h(), &ok, reason, sizeof reason, message, sizeof message, firmware,
-                                                   sizeof firmware, application, sizeof application));
+        auto finish = [&] {
+            return endpoint_update_finish(h(), &ok, reason, sizeof reason, message, sizeof message, firmware,
+                                          sizeof firmware, application, sizeof application);
+        };
+        try {
+            while (accepted && stream) {
+                stream.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+                auto n = static_cast<int>(stream.gcount());
+                if (n <= 0) {
+                    break;
+                }
+                Core::detail::Check(endpoint_update_write(h(), buffer.data(), n, &accepted));
+                if (progress) {
+                    int64_t done = 0, total = 0;
+                    Core::detail::Check(endpoint_update_progress(h(), &done, &total));
+                    progress(done, total);
+                }
+            }
+        } catch (...) {
+            // The stream or progress failed: end the board's side now (it refuses
+            // the cut package, frees the update for others, and the LED shows it)
+            finish();
+            throw;
+        }
+        Core::detail::Check(finish());
         if (!ok) {
             throw InFieldUpdateException(reason, message);
         }

@@ -106,7 +106,17 @@ namespace GHIElectronics.Endpoint.Devices.Display {
             if (string.IsNullOrEmpty(name)) return;
             if (!BmpReader.TryRead24bppBgr(Path.Combine("/config", name),
                                            out byte[] pixels, out int w, out int h)) return;
-            Flush(pixels, PixelFormat.Format24bppRgb, 0, 0, Math.Min(w, Width), Math.Min(h, Height));
+            // A logo larger than the panel shows its top-left part
+            int cw = Math.Min(w, Width), ch = Math.Min(h, Height);
+            if (cw <= 0 || ch <= 0) return;
+            if (cw != w || ch != h) {
+                var cropped = new byte[cw * ch * 3];
+                for (int row = 0; row < ch; row++) {
+                    Buffer.BlockCopy(pixels, row * w * 3, cropped, row * cw * 3, cw * 3);
+                }
+                pixels = cropped;
+            }
+            Flush(pixels, PixelFormat.Format24bppRgb, 0, 0, cw, ch);
         }
 
         /// <summary>Calls <see cref="Disable"/> and releases any resources the subclass holds.</summary>

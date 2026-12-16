@@ -18,13 +18,9 @@ Disable, the board restarts after the timeout, also when debugging stops.
 
 import datetime
 
-from GHIElectronics.Endpoint.Core._errors import ArgumentException
 from GHIElectronics.Endpoint.Core._native import native
 
 __all__ = ["WatchdogController"]
-
-_ID = "EPM815.Watchdog"
-
 
 class WatchdogController:
     def __init__(self):
@@ -38,8 +34,8 @@ class WatchdogController:
 
     @staticmethod
     def FromName(name):
-        if name != _ID:
-            raise ArgumentException(f'There is no watchdog named "{name}": use EPM815.Watchdog.Id')
+        """The watchdog named name: the board's Watchdog.Id (EPM815, EPN256, EPN128)"""
+        native.watchdog_check_name(str(name).encode())
         return WatchdogController()
 
     def _h(self):

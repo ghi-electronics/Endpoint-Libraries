@@ -80,6 +80,7 @@ int endpoint_dac_write_value(void* output, int value);
 int endpoint_dac_last_written_value(void* output, int* value);
 int endpoint_watchdog_create(void** watchdog);
 int endpoint_watchdog_dispose(void* watchdog);
+int endpoint_watchdog_check_name(const char* name);
 int endpoint_watchdog_max_timeout(int* milliseconds);
 int endpoint_watchdog_is_enabled(void* watchdog, int* enabled);
 int endpoint_watchdog_enable(void* watchdog, int timeoutMs);

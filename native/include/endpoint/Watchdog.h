@@ -25,10 +25,9 @@ class WatchdogController {
 public:
     static WatchdogController GetDefault() { return WatchdogController(); }
 
+    // The watchdog named name: the board's Watchdog::Id (EPM815, EPN256, EPN128)
     static WatchdogController FromName(const std::string& name) {
-        if (name != Core::EPM815::Watchdog::Id) {
-            throw Core::ArgumentException("There is no watchdog named \"" + name + "\": use EPM815.Watchdog.Id");
-        }
+        Core::detail::Check(endpoint_watchdog_check_name(name.c_str()));
         return WatchdogController();
     }
 

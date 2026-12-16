@@ -94,7 +94,8 @@ private:
 
 class StorageController {
 public:
-    // EPM815::StorageController::SdCard or UsbHostMassStorage
+    // The board's StorageController::SdCard or StorageController::UsbHostMassStorage, for
+    // example EPM815::StorageController::SdCard (EPN256 and EPN128 have the same)
     static StorageController FromName(const std::string& name) { return StorageController(name); }
 
     ~StorageController() { Dispose(); }

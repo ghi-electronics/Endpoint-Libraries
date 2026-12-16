@@ -164,8 +164,13 @@ class DisplayController(abc.ABC):
         if result is None:
             return
         pixels, w, h = result
-        self.Flush(pixels, PixelFormat.Format24bppRgb, 0, 0,
-                   min(w, self.Width), min(h, self.Height))
+        # A logo larger than the panel shows its top-left part
+        cw, ch = min(w, self.Width), min(h, self.Height)
+        if cw <= 0 or ch <= 0:
+            return
+        if cw != w or ch != h:
+            pixels = b"".join(bytes(pixels[r * w * 3:r * w * 3 + cw * 3]) for r in range(ch))
+        self.Flush(pixels, PixelFormat.Format24bppRgb, 0, 0, cw, ch)
 
     @abc.abstractmethod
     def Dispose(self):

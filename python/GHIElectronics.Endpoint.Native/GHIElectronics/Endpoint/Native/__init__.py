@@ -15,14 +15,23 @@ The board's USB connection to the PC ends while the board sleeps or is off,
 so a debugging session ends too. The RESET button always starts the board
 again. To keep the RTC's time while the board is off, charge its backup
 supercapacitor with RtcController.SetChargeMode.
+
+DeviceInformation tells the firmware version and what starts at boot:
+
+    from GHIElectronics.Endpoint.Native import DeviceInformation
+
+    print("Firmware", DeviceInformation.Version)
+    DeviceInformation.EnableAutoRun("/data/apps/MyApp/main.py")
 """
 
 import datetime as _datetime
+import json as _json
+import os as _os
 from enum import IntEnum
 
 from GHIElectronics.Endpoint.Core._native import native
 
-__all__ = ["Power", "ResetSource", "WakeupEdge"]
+__all__ = ["DeviceInformation", "Power", "ResetSource", "WakeupEdge"]
 
 
 class ResetSource(IntEnum):
@@ -95,3 +104,94 @@ class Power:
         source = native.out_int()
         native.power_get_reset_source(native.ref(source))
         return ResetSource(source.value)
+
+
+class _DeviceInformationType(type):
+    # Version, Build and AutoRun read like properties on the class itself, as
+    # in .NET and C++: DeviceInformation.Version
+
+    @property
+    def Version(cls):
+        """Firmware version, for example 0.5.8.0. Empty if the firmware did not stamp one."""
+        return cls._os_release("VERSION_ID")
+
+    @property
+    def Build(cls):
+        """Date the firmware was built, as yyyy-MM-dd. Empty if the firmware did not stamp one."""
+        return cls._os_release("BUILD_ID")
+
+    @property
+    def AutoRun(cls):
+        """The program set to start at boot, or None if there is none."""
+        try:
+            with open(cls._AUTO_RUN_FILE) as f:
+                return _json.load(f).get("path")
+        except (FileNotFoundError, ValueError):
+            return None
+
+
+class DeviceInformation(metaclass=_DeviceInformationType):
+    """Board identity, firmware version, and what starts at boot (the same as
+    .NET's and C++'s DeviceInformation): DeviceInformation.Version,
+    DeviceInformation.Build, DeviceInformation.AutoRun,
+    DeviceInformation.EnableAutoRun(path), DeviceInformation.DisableAutoRun(),
+    DeviceInformation.SdBoot()"""
+
+    # endpoint-agent reads this at boot and starts what it names, the same file
+    # "endpoint-cli autostart" and Endpoint Config write
+    _AUTO_RUN_FILE = "/data/config/autostart.json"
+
+    @staticmethod
+    def _os_release(key):
+        with open("/etc/os-release") as f:
+            for line in f:
+                if line.startswith(key + "="):
+                    value = line[len(key) + 1:].strip()
+                    return value[1:-1] if len(value) >= 2 and value[0] == '"' else value
+        return ""
+
+    @staticmethod
+    def EnableAutoRun(path):
+        """Makes the given program start at boot, in its own folder. Replaces any
+        program already set. path: the full path on the board, for example
+        /data/apps/MyApp/main.py."""
+        _os.makedirs(_os.path.dirname(DeviceInformation._AUTO_RUN_FILE), exist_ok=True)
+        settings = {"path": path, "args": [], "env": {}, "cwd": _os.path.dirname(path) or "/"}
+        temp = DeviceInformation._AUTO_RUN_FILE + ".tmp"
+        with open(temp, "w") as f:
+            _json.dump(settings, f)
+            f.flush()
+            _os.fsync(f.fileno())  # on the card now: a reset right after keeps it
+        _os.replace(temp, DeviceInformation._AUTO_RUN_FILE)
+        _os.sync()
+
+    @staticmethod
+    def DisableAutoRun():
+        """Stops any program from starting at boot."""
+        try:
+            _os.remove(DeviceInformation._AUTO_RUN_FILE)
+        except FileNotFoundError:
+            pass
+        _os.sync()  # on the card now: a reset right after keeps it
+
+    @staticmethod
+    def SdBoot():
+        """True when the board started from a removable SD card, False when it
+        started from the on-board eMMC."""
+        mounts = []
+        with open("/proc/mounts") as f:
+            mounts = [line.split(" ") for line in f]
+        # The card holding the board's storage (the root is a system image file)
+        source = next((m[0] for m in mounts if len(m) > 1 and m[1] == "/storage"), None) or \
+            next((m[0] for m in mounts if len(m) > 1 and m[1] == "/"), None)
+        if not source or not source.startswith("/dev/"):
+            return False
+        partition = source[len("/dev/"):]
+        for disk in _os.listdir("/sys/block"):
+            if partition == disk or _os.path.isdir("/sys/block/%s/%s" % (disk, partition)):
+                try:
+                    with open("/sys/block/%s/device/type" % disk) as f:
+                        return f.read().strip().startswith("SD")
+                except OSError:
+                    return False
+        return False

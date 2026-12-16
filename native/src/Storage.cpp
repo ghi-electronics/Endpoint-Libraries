@@ -36,12 +36,8 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-// Platform SD-card host prefixes seen in sysfs.
-//  - "/58005000.mmc/"     EPM815 (STM32MP1)  SDMMC1
-//  - "/40180000.sdhci/"   EPN256 (MA35D1)    SDHC0 (user's SD slot)
-// A disk whose realpath contains any of these is "the SD card slot".
-constexpr const char* SdCardHost1 = "/58005000.mmc/";
-constexpr const char* SdCardHost2 = "/40180000.sdhci/";
+// The boards whose names StorageController accepts ("EPM815.StorageController.SdCard", ...)
+constexpr const char* Boards[] = {"EPM815", "EPN256", "EPN128"};
 
 // A new disk is looked at a moment after the kernel reports it, when its
 // partitions are there too
@@ -114,7 +110,10 @@ std::set<std::string> SystemDisks() {
     return disks;
 }
 
-// The SD card slot or a USB drive; anything else (the eMMC, its boot areas) is not ours
+// The SD card slot or a USB drive; anything else (the eMMC, its boot areas) is
+// not ours. The kernel tells an SD card ("SD") from an eMMC ("MMC") on every
+// board, so no board's controller address is needed. The system's own card is
+// left out by SystemDisks.
 std::optional<Kind> KindOf(const std::string& disk) {
     auto path = RealPath("/sys/block/" + disk);
     if (disk.rfind("sd", 0) == 0 && path.find("/usb") != std::string::npos) {
@@ -122,9 +121,21 @@ std::optional<Kind> KindOf(const std::string& disk) {
     }
     if (disk.rfind("mmcblk", 0) == 0 && disk.find("boot") == std::string::npos &&
         disk.find("rpmb") == std::string::npos &&
-        (path.find(SdCardHost1) != std::string::npos ||
-         path.find(SdCardHost2) != std::string::npos)) {
+        ReadLine("/sys/block/" + disk + "/device/type") == "SD") {
         return Kind::SdCard;
+    }
+    return std::nullopt;
+}
+
+// "EPN128.StorageController.SdCard" -> the SD card slot; nothing for an unknown name
+std::optional<Kind> KindOfName(const std::string& name) {
+    for (const char* board : Boards) {
+        if (name == std::string(board) + SdCardSuffix) {
+            return Kind::SdCard;
+        }
+        if (name == std::string(board) + UsbHostMassStorageSuffix) {
+            return Kind::UsbHostMassStorage;
+        }
     }
     return std::nullopt;
 }
@@ -754,17 +765,13 @@ int DriveTypeOf(const std::string& type) {
 }  // namespace
 
 Controller::Controller(const std::string& name, Callback callback) : callback(std::move(callback)) {
-    if (name == SdCardName || name == SdCardName2) {
-        kind = Kind::SdCard;
-    }
-    else if (name == UsbHostMassStorageName || name == UsbHostMassStorageName2) {
-        kind = Kind::UsbHostMassStorage;
-    }
-    else {
+    auto found = KindOfName(name);
+    if (!found) {
         ThrowArgument("There is no storage controller named \"" + name +
-                      "\": use EPN256.StorageController.SdCard or "
-                      "EPN256.StorageController.UsbHostMassStorage");
+                      "\": use the board's StorageController.SdCard or StorageController.UsbHostMassStorage, "
+                      "for example EPM815.StorageController.SdCard");
     }
+    kind = *found;
 }
 
 Controller::~Controller() { Disable(); }

@@ -561,6 +561,14 @@ inline int GetChannelId(int pin) {
 
 }  // namespace Pwm
 
+namespace GHIElectronics::Endpoint::Core::EPN256::Watchdog {
+
+// Watchdog name string, for Devices::Watchdog::WatchdogController::FromName.
+// Mirrors .NET's EPN256.Watchdog class.
+inline constexpr const char* Id = "EPN256.Watchdog";
+
+}  // namespace Watchdog
+
 namespace GHIElectronics::Endpoint::Core::EPN256::Can {
 
 inline constexpr const char* Can0 = "can0";

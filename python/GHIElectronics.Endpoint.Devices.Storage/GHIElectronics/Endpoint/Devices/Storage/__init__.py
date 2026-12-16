@@ -122,7 +122,8 @@ class DriveInfo:
 class StorageController:
     @staticmethod
     def FromName(name):
-        """EPM815.StorageController.SdCard or EPM815.StorageController.UsbHostMassStorage"""
+        """The board's StorageController.SdCard or StorageController.UsbHostMassStorage,
+        for example EPM815.StorageController.SdCard (EPN256 and EPN128 have the same)"""
         return StorageController(name)
 
     def __init__(self, name):

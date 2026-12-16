@@ -1,8 +1,10 @@
 // The hidden C layer (see CApi.h) for the ADC, DAC, watchdog and RTC
 
 #include <cstdint>
+#include <string>
 
 #include "Analog.h"
+#include "Errors.h"
 #include "CApi.h"
 #include "System.h"
 
@@ -82,6 +84,21 @@ ENDPOINT_API int endpoint_watchdog_create(void** watchdog) {
 
 ENDPOINT_API int endpoint_watchdog_dispose(void* watchdog) {
     return Call([&] { delete static_cast<WatchdogImpl*>(watchdog); });
+}
+
+// The watchdog names WatchdogController.FromName takes: each board's
+// Watchdog.Id. A board has one watchdog, so any of them opens it.
+ENDPOINT_API int endpoint_watchdog_check_name(const char* name) {
+    return Call([&] {
+        static const char* const Ids[] = {"EPM815.Watchdog", "EPN256.Watchdog", "EPN128.Watchdog"};
+        std::string text = name ? name : "";
+        for (const char* id : Ids) {
+            if (text == id) {
+                return;
+            }
+        }
+        ThrowArgument("There is no watchdog named \"" + text + "\": use the board's Watchdog.Id, for example EPM815.Watchdog.Id");
+    });
 }
 
 ENDPOINT_API int endpoint_watchdog_max_timeout(int* milliseconds) {

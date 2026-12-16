@@ -33,9 +33,8 @@
 #include <string>
 #include <vector>
 
+#include "BoardSupport.h"
 #include "Core.h"
-#include "EPM815.h"
-#include "EPN256.h"
 #include "detail/CApi.h"
 
 namespace GHIElectronics::Endpoint::Devices::Display {
@@ -158,7 +157,14 @@ public:
 class ParallelDisplayController : public DisplayController {
 public:
     ParallelDisplayController() = default;
-    ~ParallelDisplayController() override { Unmap(); }
+    // Turns the panel off, as Dispose does in .NET and Python
+    ~ParallelDisplayController() override {
+        try {
+            Disable();
+        } catch (...) {
+            Unmap();
+        }
+    }
     ParallelDisplayController(const ParallelDisplayController&) = delete;
     ParallelDisplayController& operator=(const ParallelDisplayController&) = delete;
 
@@ -244,18 +250,11 @@ inline endpoint_display_settings_t RawFromSettings(const DisplaySettings& s) {
     if (s.Backlight.has_value() && s.Backlight->Pin >= 0) {
         raw.has_backlight = 1;
         raw.backlight_pin = s.Backlight->Pin;
-        // Dispatch via ChipDetect so an EPM815 pin gets EPM815's chip/line
-        // split and an EPN256/128 pin gets MA35's. Chip-neutral entry point
-        // mirrors .NET's PeripheralPins.ChipGetChipId/LineId. MA35D0 shares
-        // MA35D1's pinctrl layout, so EPN256::Gpio::GetChipId works for both
-        // (keeps us from forcing every user of Display.h to pull in EPN128.h).
-        if (Core::ChipDetect::IsMa35()) {
-            raw.backlight_chip = Core::EPN256::Gpio::GetChipId(s.Backlight->Pin);
-            raw.backlight_line = Core::EPN256::Gpio::GetLineId(s.Backlight->Pin);
-        } else {
-            raw.backlight_chip = Core::EPM815::Gpio::GetChipId(s.Backlight->Pin);
-            raw.backlight_line = Core::EPM815::Gpio::GetLineId(s.Backlight->Pin);
-        }
+        // The running board turns the pin into its GPIO chip and line, as in
+        // .NET and Python: no chip is named here
+        auto& board = Core::BoardSupport::Current();
+        raw.backlight_chip = board.GpioChipId(s.Backlight->Pin);
+        raw.backlight_line = board.GpioLineId(s.Backlight->Pin);
         raw.backlight_active_polarity = static_cast<int>(s.Backlight->ActivePolarity);
     }
     ParallelLcdSettings p = s.Parallel.value_or(ParallelLcdSettings{});
@@ -356,7 +355,19 @@ inline void DisplayController::ShowLogo() {
     std::vector<uint8_t> pixels;
     int w = 0, h = 0;
     if (!detail::ReadLogoBmp(s.Logo, pixels, w, h)) return;
-    Flush(pixels.data(), pixels.size(), PixelFormat::Format24bppRgb, 0, 0, w, h);
+    // A logo larger than the panel shows its top-left part
+    int cw = w < Width() ? w : Width();
+    int ch = h < Height() ? h : Height();
+    if (cw <= 0 || ch <= 0) return;
+    if (cw != w || ch != h) {
+        std::vector<uint8_t> cropped(static_cast<size_t>(cw) * ch * 3);
+        for (int row = 0; row < ch; row++) {
+            std::memcpy(cropped.data() + static_cast<size_t>(row) * cw * 3,
+                        pixels.data() + static_cast<size_t>(row) * w * 3, static_cast<size_t>(cw) * 3);
+        }
+        pixels.swap(cropped);
+    }
+    Flush(pixels.data(), pixels.size(), PixelFormat::Format24bppRgb, 0, 0, cw, ch);
 }
 
 inline int ParallelDisplayController::Width() const {

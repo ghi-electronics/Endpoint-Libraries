@@ -169,9 +169,12 @@ public:
     }
 
     // Changes this program's settings for this type. Nothing is applied
-    // until Enable, and nothing is saved until Save.
+    // until Enable, and nothing is saved until Save. The type's own fields
+    // (WiFi's Ssid, Password, ...; Ethernet's Port) change only when settings
+    // is a WiFiNetworkInterfaceSettings or an EthernetNetworkInterfaceSettings:
+    // a plain NetworkInterfaceSettings keeps them, as in .NET and Python.
     void SetInterfaceSettings(const NetworkInterfaceSettings& settings) {
-        endpoint_network_settings_t raw = {};
+        endpoint_network_settings_t raw = Current();
         raw.is_dhcp_enabled = settings.IsDhcpEnabled ? 1 : 0;
         std::snprintf(raw.address, sizeof raw.address, "%s", settings.Address.c_str());
         std::snprintf(raw.subnet_mask, sizeof raw.subnet_mask, "%s", settings.SubnetMask.c_str());
@@ -184,8 +187,6 @@ public:
             ++i;
         }
         raw.dns_count = i;
-        raw.security = static_cast<int>(WiFiSecurityType::Wpa2);
-        raw.channel = 6;
 
         if (auto* w = dynamic_cast<const WiFiNetworkInterfaceSettings*>(&settings)) {
             std::snprintf(raw.ssid, sizeof raw.ssid, "%s", w->Ssid.c_str());
