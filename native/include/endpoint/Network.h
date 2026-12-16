@@ -1,18 +1,22 @@
 // Network on Endpoint, by type (Ethernet, WiFi) instead of system
 // identifiers (eth0, wlan0) that change with plug order.
 //
-// Enable / Disable are runtime-only and do not touch /config/network.json.
-// Get/SetInterfaceSettings read and write that file. Status (addresses,
-// link state, DNS, speed) is the standard C/C++ surface (getifaddrs,
-// etc.).
+// Settings live in the program: GetInterfaceSettings starts from the saved
+// settings (/config/network.json), SetInterfaceSettings changes them for this
+// program only, Enable applies them, and Save keeps them for the next start.
+// Without Save, the board starts again with the saved settings. Status
+// (addresses, link state, DNS, speed) is the standard C/C++ surface
+// (getifaddrs, etc.).
 //
 //   using namespace GHIElectronics::Endpoint::Devices::Network;
 //   auto eth = NetworkController::FromType(NetworkType::Ethernet);
-//   if (eth) {
-//       eth->Enable();
-//       while (!eth->IsConnected()) usleep(500 * 1000);
-//       std::cout << eth->Name() << " is connected\n";
-//   }
+//   auto s = eth->GetInterfaceSettings();
+//   s->IsDhcpEnabled = false;
+//   s->Address = "192.168.0.101";
+//   s->SubnetMask = "255.255.255.0";
+//   eth->SetInterfaceSettings(*s);
+//   eth->Enable();      // this program uses 192.168.0.101
+//   eth->Save();        // optional: the board starts with it too
 
 #pragma once
 
@@ -40,9 +44,23 @@ enum class WiFiSecurityType : int {
     Wpa3 = 3,
 };
 
-// Settings for an Ethernet interface (IP, routing, DNS, MAC pinning).
+// Which Ethernet an Ethernet controller uses: the board's own port or a USB
+// Ethernet adapter. Only one Ethernet works at a time.
+enum class EthernetPort : int {
+    OnBoard = 0,
+    Usb = 1,
+};
+
+// Whether the WiFi joins a network (Client) or makes its own (AccessPoint).
+enum class WiFiMode : int {
+    Client = 0,
+    AccessPoint = 1,
+};
+
+// Settings for a network interface (IP, routing, DNS, MAC pinning).
 // Empty string means "not set"; empty DnsAddresses leaves the system
-// default. For WiFi use WiFiNetworkInterfaceSettings.
+// default. Ethernet returns EthernetNetworkInterfaceSettings and WiFi
+// returns WiFiNetworkInterfaceSettings.
 struct NetworkInterfaceSettings {
     bool IsDhcpEnabled = true;
     std::string Address;
@@ -53,10 +71,20 @@ struct NetworkInterfaceSettings {
     virtual ~NetworkInterfaceSettings() = default;
 };
 
+struct EthernetNetworkInterfaceSettings : NetworkInterfaceSettings {
+    EthernetPort Port = EthernetPort::OnBoard;
+};
+
+// For an access point, Ssid, Password and Security are the board's own
+// network, Address and SubnetMask its own address (192.168.4.1 and
+// 255.255.255.0 when empty), and the devices that join get an address from
+// the board. IsDhcpEnabled and GatewayAddress are not used.
 struct WiFiNetworkInterfaceSettings : NetworkInterfaceSettings {
     std::string Ssid;
     std::string Password;
     WiFiSecurityType Security = WiFiSecurityType::Wpa2;
+    WiFiMode Mode = WiFiMode::Client;
+    int Channel = 6;  // access point only, 1 to 13
 };
 
 class NetworkController {
@@ -99,19 +127,21 @@ public:
         return result != 0;
     }
 
-    // Applies the settings from /config/network.json synchronously; throws
-    // on failure. Runtime only - does not touch the JSON.
-    void Enable() { Core::detail::Check(endpoint_network_enable(static_cast<int>(this->type))); }
+    // Applies this program's settings (see SetInterfaceSettings)
+    // synchronously; throws on failure. Does not save them.
+    void Enable() {
+        Core::detail::Check(endpoint_network_enable_settings(static_cast<int>(this->type), &Current()));
+    }
 
     // Stops DHCP and brings the interface down. Runtime only.
     void Disable() { Core::detail::Check(endpoint_network_disable(static_cast<int>(this->type))); }
 
-    // Reads the current settings for this type from /config/network.json.
-    // For WiFi, the returned object is a WiFiNetworkInterfaceSettings;
-    // dynamic_cast to it to access ssid/password/security.
+    // This program's settings for this type: the saved settings until
+    // SetInterfaceSettings changes them. Ethernet returns an
+    // EthernetNetworkInterfaceSettings and WiFi a
+    // WiFiNetworkInterfaceSettings; dynamic_cast to reach their fields.
     std::unique_ptr<NetworkInterfaceSettings> GetInterfaceSettings() const {
-        endpoint_network_settings_t raw;
-        Core::detail::Check(endpoint_network_get_interface_settings(static_cast<int>(this->type), &raw));
+        const endpoint_network_settings_t& raw = Current();
 
         std::unique_ptr<NetworkInterfaceSettings> s;
         if (this->type == NetworkType::Wifi) {
@@ -119,9 +149,13 @@ public:
             w->Ssid = raw.ssid;
             w->Password = raw.password;
             w->Security = static_cast<WiFiSecurityType>(raw.security);
+            w->Mode = static_cast<WiFiMode>(raw.mode);
+            w->Channel = raw.channel;
             s = std::move(w);
         } else {
-            s = std::make_unique<NetworkInterfaceSettings>();
+            auto e = std::make_unique<EthernetNetworkInterfaceSettings>();
+            e->Port = static_cast<EthernetPort>(raw.port);
+            s = std::move(e);
         }
         s->IsDhcpEnabled = raw.is_dhcp_enabled != 0;
         s->Address = raw.address;
@@ -134,9 +168,8 @@ public:
         return s;
     }
 
-    // Writes the settings to /config/network.json (persisted across
-    // reboots). Does NOT apply them - call Enable() for that. Pass a
-    // WiFiNetworkInterfaceSettings for WiFi type.
+    // Changes this program's settings for this type. Nothing is applied
+    // until Enable, and nothing is saved until Save.
     void SetInterfaceSettings(const NetworkInterfaceSettings& settings) {
         endpoint_network_settings_t raw = {};
         raw.is_dhcp_enabled = settings.IsDhcpEnabled ? 1 : 0;
@@ -152,18 +185,43 @@ public:
         }
         raw.dns_count = i;
         raw.security = static_cast<int>(WiFiSecurityType::Wpa2);
+        raw.channel = 6;
 
         if (auto* w = dynamic_cast<const WiFiNetworkInterfaceSettings*>(&settings)) {
             std::snprintf(raw.ssid, sizeof raw.ssid, "%s", w->Ssid.c_str());
             std::snprintf(raw.password, sizeof raw.password, "%s", w->Password.c_str());
             raw.security = static_cast<int>(w->Security);
+            raw.mode = static_cast<int>(w->Mode);
+            raw.channel = w->Channel;
         }
+        if (auto* e = dynamic_cast<const EthernetNetworkInterfaceSettings*>(&settings)) {
+            raw.port = static_cast<int>(e->Port);
+        }
+        Current() = raw;
+    }
 
-        Core::detail::Check(endpoint_network_set_interface_settings(static_cast<int>(this->type), &raw));
+    // Saves this program's settings for this type, so the board starts with
+    // them (when the type is enabled at boot) and later programs read them.
+    void Save() {
+        Core::detail::Check(endpoint_network_set_interface_settings(static_cast<int>(this->type), &Current()));
     }
 
 private:
     explicit NetworkController(NetworkType t) : type(t) {}
+
+    // One set of settings per type for the whole program, read from the
+    // saved settings the first time it is needed.
+    endpoint_network_settings_t& Current() const {
+        static endpoint_network_settings_t settings[2];
+        static bool loaded[2] = {false, false};
+        int index = static_cast<int>(this->type) == 1 ? 1 : 0;
+        if (!loaded[index]) {
+            Core::detail::Check(endpoint_network_get_interface_settings(static_cast<int>(this->type), &settings[index]));
+            loaded[index] = true;
+        }
+        return settings[index];
+    }
+
     NetworkType type;
 };
 

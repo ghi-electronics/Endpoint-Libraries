@@ -12,6 +12,8 @@
 // through the Core Spi/I2c/Gpio APIs. The library intentionally knows nothing
 // about chip-specific init sequences.
 
+#include <string>
+
 namespace GHIElectronics::Endpoint::Internal::Display {
 
 enum class Type : int {
@@ -23,6 +25,10 @@ enum class Type : int {
 // None, if the driver fails to load, or if a backlight is configured but the
 // GPIO cannot be driven.
 void Enable();
+
+// Applies the given settings (a whole display.json, as JSON text) without
+// reading or writing the file: the program's runtime settings.
+void Enable(const std::string& configJson);
 
 // Lowers backlight and unloads the panel driver. Safe to call when nothing
 // is enabled (no-op).

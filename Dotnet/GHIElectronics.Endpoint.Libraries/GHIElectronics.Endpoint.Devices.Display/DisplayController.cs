@@ -38,6 +38,28 @@ namespace GHIElectronics.Endpoint.Devices.Display {
         private const string ConfigPath = "/config/display.json";
         private const string SplashPath = "/config/splash.env";
 
+        // This program's settings (a whole display.json): the saved settings
+        // until SetSettings changes them.
+        private static readonly object settingsLock = new();
+        private static JsonObject? current;
+
+        private static JsonObject Current {
+            get {
+                lock (settingsLock) {
+                    return current ??= LoadConfig();
+                }
+            }
+        }
+
+        /// <summary>This program's settings as JSON text, for the native Enable.</summary>
+        private protected static string CurrentJson {
+            get {
+                lock (settingsLock) {
+                    return (current ??= LoadConfig()).ToJsonString();
+                }
+            }
+        }
+
         /// <summary>Visible width of the panel in pixels.</summary>
         public abstract int Width { get; }
 
@@ -91,12 +113,13 @@ namespace GHIElectronics.Endpoint.Devices.Display {
         public abstract void Dispose();
 
         /// <summary>
-        /// Reads the built-in display's settings from <c>/config/display.json</c>.
-        /// Changes to the returned object do nothing until passed back to
-        /// <see cref="SetSettings"/>.
+        /// This program's settings for the built-in display: the saved
+        /// settings (<c>/config/display.json</c>) until <see cref="SetSettings"/>
+        /// changes them. Changes to the returned object do nothing until
+        /// passed back to <see cref="SetSettings"/>.
         /// </summary>
         public static DisplaySettings GetSettings() {
-            var config = LoadConfig();
+            var config = Current;
             return new DisplaySettings {
                 Type = ParseType(config["type"]?.GetValue<string>()),
                 EnableAtBoot = config["enableAtBoot"]?.GetValue<bool>() ?? false,
@@ -107,14 +130,15 @@ namespace GHIElectronics.Endpoint.Devices.Display {
         }
 
         /// <summary>
-        /// Writes the settings to <c>/config/display.json</c> (persisted
-        /// across reboots). Does NOT apply them to the live panel - call
-        /// <see cref="Enable"/> for that.
+        /// Changes this program's settings, for example other timings.
+        /// Nothing is applied until <see cref="Enable"/>, and nothing is
+        /// saved until <see cref="Save"/>: without Save, the board starts
+        /// again with the saved settings.
         /// </summary>
         public static void SetSettings(DisplaySettings settings) {
             ArgumentNullException.ThrowIfNull(settings);
 
-            var config = LoadConfig();
+            var config = (JsonObject)Current.DeepClone();
             config["version"] = 1;
             config["enableAtBoot"] = settings.EnableAtBoot;
             config["type"] = TypeToString(settings.Type);
@@ -128,8 +152,22 @@ namespace GHIElectronics.Endpoint.Devices.Display {
             config.Remove("i2c");
             config.Remove("touch");
 
+            lock (settingsLock) {
+                current = config;
+            }
+        }
+
+        /// <summary>
+        /// Saves this program's settings to <c>/config/display.json</c>, so
+        /// the board starts with them and later programs read them.
+        /// </summary>
+        public static void Save() {
+            JsonObject config;
+            lock (settingsLock) {
+                config = (JsonObject)(current ??= LoadConfig()).DeepClone();
+            }
             SaveConfig(config);
-            SaveSplashEnv(settings);
+            SaveSplashEnv(GetSettings());
         }
 
         /// <summary>
@@ -323,7 +361,7 @@ namespace GHIElectronics.Endpoint.Devices.Display {
         /// Turns the display on with the settings in <c>/config/display.json</c>.
         /// </summary>
         public override void Enable() {
-            Libendpoint.Check(Libendpoint.DisplayEnable());
+            Libendpoint.Check(Libendpoint.DisplayEnableJson(CurrentJson));
             var p = GetSettings().Parallel ?? new ParallelLcdSettings();
             this.width = p.Width;
             this.height = p.Height;

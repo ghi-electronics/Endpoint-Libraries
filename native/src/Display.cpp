@@ -19,6 +19,7 @@
 
 #include "DisplayChip.h"
 #include "Errors.h"
+#include "endpoint/BoardSupport.h"
 
 namespace GHIElectronics::Endpoint::Internal::Display {
 
@@ -147,8 +148,24 @@ void ApplyBacklight(const nlohmann::json& section, bool on) {
     // and earlier): "gpioChip" (string "gpiochipN") + "gpioPin" (line) -
     // read those as fallback so an existing /config/display.json keeps
     // working until the user's next SetSettings call rewrites it.
-    int chipNum = JsonInt(bl, "chip", -1);
-    int pin = JsonInt(bl, "line", -1);
+    // "pin" is the board-neutral pin number; the board support finds the GPIO
+    // bank and line it is on, so a file that holds only "pin" works on every
+    // board.
+    int chipNum = -1;
+    int pin = -1;
+    int packed = JsonInt(bl, "pin", -1);
+    if (packed >= 0) {
+        try {
+            chipNum = Core::BoardSupport::Current().GpioChipId(packed);
+            pin = Core::BoardSupport::Current().GpioLineId(packed);
+        } catch (...) {
+            chipNum = pin = -1;
+        }
+    }
+    if (chipNum < 0 || pin < 0) {
+        chipNum = JsonInt(bl, "chip", -1);
+        pin = JsonInt(bl, "line", -1);
+    }
     if (chipNum < 0 || pin < 0) {
         std::string legacyChip = JsonString(bl, "gpioChip");
         chipNum = ParseGpioChipNumber(legacyChip);
@@ -199,13 +216,29 @@ void ApplyBacklight(const nlohmann::json& section, bool on) {
 
 }  // namespace
 
+// The settings Enable applied, so Disable lowers the same backlight.
+nlohmann::json g_applied;
+bool g_hasApplied = false;
+
 void Enable() {
-    nlohmann::json config = ReadConfig();
+    Enable(ReadConfig().dump());
+}
+
+void Enable(const std::string& configJson) {
+    nlohmann::json config;
+    try {
+        config = nlohmann::json::parse(configJson);
+    } catch (...) {
+        throw EndpointError(ErrorKind::Argument, "the display settings are not valid");
+    }
+    if (!config.is_object()) config = nlohmann::json::object();
     Type type = ParseType(JsonString(config, "type"));
     if (type == Type::None) {
         throw EndpointError(ErrorKind::InvalidOperation,
-                            "display type is 'none' in /config/display.json");
+                            "no display type is set (choose Parallel)");
     }
+    g_applied = config;
+    g_hasApplied = true;
     Chip::ApplyPanel(config);
     ApplyBacklight(config, true);
 
@@ -226,7 +259,7 @@ void Enable() {
 }
 
 void Disable() {
-    nlohmann::json config = ReadConfig();
+    nlohmann::json config = g_hasApplied ? g_applied : ReadConfig();
     ApplyBacklight(config, false);
     Chip::UnloadPanel();
 }

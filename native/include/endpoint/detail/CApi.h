@@ -288,9 +288,12 @@ int endpoint_dcmi_streaming(void* dcmi, int* streaming);
 // identifier for its interface ("eth0", "wlan0", ...).
 // Fills outBuf with an empty string if no interface of that type is
 // currently present. Enable reads /config/network.json fresh every time
-// and applies synchronously in the caller's process.
+// and applies synchronously in the caller's process. enable_json and
+// enable_settings apply the program's own settings instead (one network.json
+// section as JSON text, or the struct below) and touch no file.
 int endpoint_network_get_interface_name(int type, char* outBuf, int outSize);
 int endpoint_network_enable(int type);
+int endpoint_network_enable_json(int type, const char* sectionJson);
 int endpoint_network_disable(int type);
 int endpoint_network_is_enabled(int type, int* result);
 int endpoint_network_is_connected(int type, int* result);
@@ -317,10 +320,16 @@ typedef struct {
     char ssid[ENDPOINT_NETWORK_SSID_SIZE];
     char password[ENDPOINT_NETWORK_PASSWORD_SIZE];
     int security;  // 0=None, 1=Wpa, 2=Wpa2, 3=Wpa3
+    int port;      // Ethernet only: 0=OnBoard, 1=Usb
+    int mode;      // WiFi only: 0=Client, 1=AccessPoint
+    int channel;   // WiFi access point only: 1-13
 } endpoint_network_settings_t;
 
+// get reads the saved settings (/config/network.json); set saves them there
+// (the program's Save). enable_settings applies them without saving.
 int endpoint_network_get_interface_settings(int type, endpoint_network_settings_t* out);
 int endpoint_network_set_interface_settings(int type, const endpoint_network_settings_t* in);
+int endpoint_network_enable_settings(int type, const endpoint_network_settings_t* in);
 
 // Display: the built-in Parallel panel connected to the SoC's LCD controller.
 // Programs talk to it through the DisplayController abstract class in each
@@ -332,6 +341,7 @@ int endpoint_network_set_interface_settings(int type, const endpoint_network_set
 // and raises the backlight. Disable lowers backlight and unloads.
 // IsConnected is true when a /dev/fbN exists.
 int endpoint_display_enable(void);
+int endpoint_display_enable_json(const char* configJson);
 int endpoint_display_disable(void);
 int endpoint_display_is_enabled(int* result);
 
@@ -380,8 +390,11 @@ typedef struct {
     int parallel_pixel_clock_edge;
 } endpoint_display_settings_t;
 
+// get reads the saved settings (/config/display.json); set saves them there
+// (the program's Save). enable_settings applies them without saving.
 int endpoint_display_get_settings(endpoint_display_settings_t* out);
 int endpoint_display_set_settings(const endpoint_display_settings_t* in);
+int endpoint_display_enable_settings(const endpoint_display_settings_t* in);
 
 // Touchscreens (built-in via display.json or USB via UsbHostController).
 // The callback runs on the device's own thread:

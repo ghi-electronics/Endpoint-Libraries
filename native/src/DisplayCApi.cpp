@@ -119,10 +119,81 @@ nlohmann::json ObjectOrEmpty(const nlohmann::json& j, const char* key) {
     return (it != j.end() && it->is_object()) ? *it : nlohmann::json::object();
 }
 
+// Fills a display.json from the C struct, keeping unrelated keys of base.
+nlohmann::json ConfigFromSettings(const endpoint_display_settings_t* in, nlohmann::json config) {
+    if (!config.is_object()) config = nlohmann::json::object();
+    config["version"] = 1;
+    config["enableAtBoot"] = in->enable_at_boot != 0;
+    config["type"] = TypeToString(in->type);
+    config["logo"] = in->logo[0] ? nlohmann::json(std::string(in->logo))
+                                 : nlohmann::json(nullptr);
+
+    nlohmann::json backlight = nlohmann::json::object();
+    if (in->has_backlight && in->backlight_pin >= 0) {
+        // New schema: pin + resolved chip/line (the C++/.NET wrappers
+        // did the chip dispatch before calling here). Drop the old
+        // gpioChip/gpioPin string keys.
+        backlight["pin"] = in->backlight_pin;
+        backlight["chip"] = in->backlight_chip;
+        backlight["line"] = in->backlight_line;
+        backlight["activePolarity"] = in->backlight_active_polarity != 0
+            ? "activeLow" : "activeHigh";
+    } else {
+        backlight["activePolarity"] = "activeHigh";
+    }
+    config["backlight"] = backlight;
+
+    nlohmann::json parallel = nlohmann::json::object();
+    parallel["width"] = in->parallel_width;
+    parallel["height"] = in->parallel_height;
+    parallel["pixelClockHz"] = in->parallel_pixel_clock_hz;
+    parallel["hFrontPorch"] = in->parallel_h_front_porch;
+    parallel["hBackPorch"] = in->parallel_h_back_porch;
+    parallel["hSync"] = in->parallel_h_sync;
+    parallel["vFrontPorch"] = in->parallel_v_front_porch;
+    parallel["vBackPorch"] = in->parallel_v_back_porch;
+    parallel["vSync"] = in->parallel_v_sync;
+    parallel["bitsPerPixel"] = in->parallel_bits_per_pixel;
+    parallel["deActiveLow"] = in->parallel_de_polarity != 0;
+    parallel["pixelClockFalling"] = in->parallel_pixel_clock_edge != 0;
+    config["parallel"] = parallel;
+
+    // Remove dead schema from older firmwares; keeps the on-disk file tidy.
+    config.erase("nativeLcd");
+    config.erase("spi");
+    config.erase("i2c");
+    config.erase("touch");
+    // Legacy backlight keys from 0.3.x; migration-on-write.
+    if (config["backlight"].is_object()) {
+        config["backlight"].erase("gpioChip");
+        config["backlight"].erase("gpioPin");
+    }
+
+    return config;
+}
+
 }  // namespace
 
 ENDPOINT_API int endpoint_display_enable(void) {
     return Call([&] { Display::Enable(); });
+}
+
+ENDPOINT_API int endpoint_display_enable_json(const char* config_json) {
+    return Call([&] {
+        if (config_json == nullptr) {
+            throw EndpointError(ErrorKind::Argument, "settings must not be null");
+        }
+        Display::Enable(std::string(config_json));
+    });
+}
+
+ENDPOINT_API int endpoint_display_enable_settings(const endpoint_display_settings_t* in) {
+    return Call([&] {
+        if (in == nullptr) {
+            throw EndpointError(ErrorKind::Argument, "settings must not be null");
+        }
+        Display::Enable(ConfigFromSettings(in, nlohmann::json::object()).dump());
+    });
 }
 
 ENDPOINT_API int endpoint_display_disable(void) {
@@ -191,54 +262,7 @@ ENDPOINT_API int endpoint_display_set_settings(const endpoint_display_settings_t
             throw EndpointError(ErrorKind::Argument, "settings must not be null");
         }
 
-        nlohmann::json config = LoadDisplayConfig();
-        config["version"] = 1;
-        config["enableAtBoot"] = in->enable_at_boot != 0;
-        config["type"] = TypeToString(in->type);
-        config["logo"] = in->logo[0] ? nlohmann::json(std::string(in->logo))
-                                     : nlohmann::json(nullptr);
-
-        nlohmann::json backlight = nlohmann::json::object();
-        if (in->has_backlight && in->backlight_pin >= 0) {
-            // New schema: pin + resolved chip/line (the C++/.NET wrappers
-            // did the chip dispatch before calling here). Drop the old
-            // gpioChip/gpioPin string keys.
-            backlight["pin"] = in->backlight_pin;
-            backlight["chip"] = in->backlight_chip;
-            backlight["line"] = in->backlight_line;
-            backlight["activePolarity"] = in->backlight_active_polarity != 0
-                ? "activeLow" : "activeHigh";
-        } else {
-            backlight["activePolarity"] = "activeHigh";
-        }
-        config["backlight"] = backlight;
-
-        nlohmann::json parallel = nlohmann::json::object();
-        parallel["width"] = in->parallel_width;
-        parallel["height"] = in->parallel_height;
-        parallel["pixelClockHz"] = in->parallel_pixel_clock_hz;
-        parallel["hFrontPorch"] = in->parallel_h_front_porch;
-        parallel["hBackPorch"] = in->parallel_h_back_porch;
-        parallel["hSync"] = in->parallel_h_sync;
-        parallel["vFrontPorch"] = in->parallel_v_front_porch;
-        parallel["vBackPorch"] = in->parallel_v_back_porch;
-        parallel["vSync"] = in->parallel_v_sync;
-        parallel["bitsPerPixel"] = in->parallel_bits_per_pixel;
-        parallel["deActiveLow"] = in->parallel_de_polarity != 0;
-        parallel["pixelClockFalling"] = in->parallel_pixel_clock_edge != 0;
-        config["parallel"] = parallel;
-
-        // Remove dead schema from older firmwares; keeps the on-disk file tidy.
-        config.erase("nativeLcd");
-        config.erase("spi");
-        config.erase("i2c");
-        config.erase("touch");
-        // Legacy backlight keys from 0.3.x; migration-on-write.
-        if (config["backlight"].is_object()) {
-            config["backlight"].erase("gpioChip");
-            config["backlight"].erase("gpioPin");
-        }
-
+        nlohmann::json config = ConfigFromSettings(in, LoadDisplayConfig());
         SaveDisplayConfig(config);
         SaveSplashEnv(in);
     });

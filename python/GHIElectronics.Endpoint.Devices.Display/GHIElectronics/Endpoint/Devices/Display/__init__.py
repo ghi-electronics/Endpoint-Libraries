@@ -2,8 +2,13 @@
 subclass it when they wire up a non-standard panel (SPI, I2C, or anything
 else) and drive the hardware themselves. For the one transport the library
 ships out of the box - the SoC's parallel RGB panel - we
-provide ParallelDisplayController; GetDefault() returns one when
-``/config/display.json`` names type = ``parallel``.
+provide ParallelDisplayController; GetDefault() returns one when the
+settings name type = ``parallel``.
+
+Settings live in the program: GetSettings starts from the saved settings
+(/config/display.json), SetSettings changes them for this program only (for
+example other timings), Enable applies them, and Save keeps them for the next
+start. Without Save, the board starts again with the saved settings.
 
     from GHIElectronics.Endpoint.Devices.Display import DisplayController, PixelFormat
 
@@ -15,6 +20,7 @@ provide ParallelDisplayController; GetDefault() returns one when
 """
 
 import abc
+import copy
 import ctypes
 import json
 import mmap
@@ -174,8 +180,10 @@ class DisplayController(abc.ABC):
 
     @staticmethod
     def GetSettings():
-        """Reads the built-in display's settings from /config/display.json."""
-        config = _load_config()
+        """This program's settings for the built-in display: the saved
+        settings (/config/display.json) until :meth:`SetSettings` changes
+        them."""
+        config = _current_config()
         s = DisplaySettings()
         s.Type = _parse_type(config.get("type"))
         s.EnableAtBoot = bool(config.get("enableAtBoot", False))
@@ -186,11 +194,13 @@ class DisplayController(abc.ABC):
 
     @staticmethod
     def SetSettings(settings):
-        """Writes the settings to /config/display.json. Does NOT apply them -
-        call :meth:`Enable` for that."""
+        """Changes this program's settings. Nothing is applied until
+        :meth:`Enable`, and nothing is saved until :meth:`Save`: without
+        Save, the board starts again with the saved settings."""
         if settings is None:
             raise ValueError("settings must not be None")
-        config = _load_config()
+        global _current
+        config = copy.deepcopy(_current_config())
         config["version"] = 1
         config["enableAtBoot"] = bool(settings.EnableAtBoot)
         config["type"] = _type_to_string(settings.Type)
@@ -200,8 +210,14 @@ class DisplayController(abc.ABC):
         # Drop keys from older firmware schemas so the file stays tidy.
         for stale in ("nativeLcd", "spi", "i2c", "touch"):
             config.pop(stale, None)
-        _save_config(config)
-        _save_splash_env(settings)
+        _current = config
+
+    @staticmethod
+    def Save():
+        """Saves this program's settings to /config/display.json, so the
+        board starts with them and later programs read them."""
+        _save_config(copy.deepcopy(_current_config()))
+        _save_splash_env(DisplayController.GetSettings())
 
     @staticmethod
     def GetDefault():
@@ -247,7 +263,7 @@ class ParallelDisplayController(DisplayController):
         return result.value != 0
 
     def Enable(self):
-        native.display_enable()
+        native.display_enable_json(json.dumps(_current_config()).encode())
         p = DisplayController.GetSettings().Parallel or ParallelLcdSettings()
         self._width = p.Width
         self._height = p.Height
@@ -337,6 +353,18 @@ class ParallelDisplayController(DisplayController):
 
 
 # ---------------------------------------------------------------------------
+
+# This program's settings (a whole display.json): the saved settings until
+# SetSettings changes them.
+_current = None
+
+
+def _current_config():
+    global _current
+    if _current is None:
+        _current = _load_config()
+    return _current
+
 
 def _load_config():
     if not os.path.exists(_CONFIG_PATH):

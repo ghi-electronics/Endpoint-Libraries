@@ -333,16 +333,20 @@ namespace GHIElectronics.Endpoint.Core.Internal {
         [LibraryImport(Library, EntryPoint = "endpoint_camera_set_control")]
         public static partial int CameraSetControl(nint camera, int control, int value);
 
-        // NetworkController. type is 0=Ethernet, 1=WiFi, 2=PcShared.
-        // Enable reads /config/network.json and applies synchronously in the
-        // caller's process: ip link up, udhcpc, wpa_supplicant, etc. Errors
-        // come back through the normal return code / endpoint_last_error.
+        // NetworkController. type is 0=Ethernet, 1=WiFi.
+        // NetworkEnableJson applies the program's settings (one network.json
+        // section as JSON text) synchronously in the caller's process: ip
+        // link up, udhcpc, wpa_supplicant, etc. Errors come back through the
+        // normal return code / endpoint_last_error.
 
         [LibraryImport(Library, EntryPoint = "endpoint_network_get_interface_name")]
         public static partial int NetworkGetInterfaceName(int type, byte* buffer, int size);
 
         [LibraryImport(Library, EntryPoint = "endpoint_network_enable")]
         public static partial int NetworkEnable(int type);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_network_enable_json", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int NetworkEnableJson(int type, string sectionJson);
 
         [LibraryImport(Library, EntryPoint = "endpoint_network_disable")]
         public static partial int NetworkDisable(int type);
@@ -353,13 +357,16 @@ namespace GHIElectronics.Endpoint.Core.Internal {
         [LibraryImport(Library, EntryPoint = "endpoint_network_is_connected")]
         public static partial int NetworkIsConnected(int type, out int result);
 
-        // DisplayController. One display per board, chosen by "type" in
-        // /config/display.json (none, nativeLcd, spi, i2c). Enable reads the
-        // JSON and applies synchronously in the caller's process (modprobe
-        // panel-simple + gpioset backlight for nativeLcd).
+        // DisplayController. One built-in display per board (type none or
+        // parallel). DisplayEnableJson applies the program's settings (a
+        // whole display.json as JSON text) synchronously in the caller's
+        // process (panel driver + backlight).
 
         [LibraryImport(Library, EntryPoint = "endpoint_display_enable")]
         public static partial int DisplayEnable();
+
+        [LibraryImport(Library, EntryPoint = "endpoint_display_enable_json", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int DisplayEnableJson(string configJson);
 
         [LibraryImport(Library, EntryPoint = "endpoint_display_disable")]
         public static partial int DisplayDisable();

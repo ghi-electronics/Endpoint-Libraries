@@ -13,6 +13,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <linux/limits.h>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -25,6 +27,14 @@ namespace GHIElectronics::Endpoint::Internal::Network {
 namespace {
 
 constexpr const char* kConfigPath = "/config/network.json";
+
+// The settings this program last applied with Enable, per type. Name,
+// IsEnabled and IsConnected must look at the interface Enable chose, so the
+// interface filters (MAC, Ethernet port) come from here once Enable ran, and
+// from the saved settings before that.
+std::mutex g_appliedLock;
+nlohmann::json g_applied[2];
+bool g_hasApplied[2] = {false, false};
 
 // Forward declarations so ApplyStatic can reference MetricForType, which
 // (together with the gateway/route helpers) is defined later for grouping.
@@ -211,12 +221,12 @@ void ApplyStatic(const std::string& iface, Type type,
     std::string gateway = JsonString(static_cfg, "gateway");
     if (ip.empty() || mask.empty()) {
         throw EndpointError(ErrorKind::InvalidOperation,
-                            "static ip/mask missing in /config/network.json");
+                            "a static address needs an address and a subnet mask");
     }
     int prefix = MaskToPrefix(mask);
     if (prefix < 0) {
         throw EndpointError(ErrorKind::InvalidOperation,
-                            "bad mask '" + mask + "' in /config/network.json");
+                            "bad subnet mask '" + mask + "'");
     }
     AddrFlush(iface);
     char iface_buf[IFNAMSIZ];
@@ -279,6 +289,103 @@ void StartWpaSupplicant(const std::string& iface, const std::string& ssid,
                     const_cast<char*>("-c"), conf_buf,
                     const_cast<char*>("-P"), pidfile, nullptr};
     RunAndWait("/usr/sbin/wpa_supplicant", argv);
+}
+
+// WiFi access point: the board creates its own network (mode=2 in
+// wpa_supplicant) and hands out addresses with udhcpd.
+void StartWpaSupplicantAccessPoint(const std::string& iface, const std::string& ssid,
+                                   const std::string& password, const std::string& security,
+                                   int channel) {
+    std::string conf_path = "/run/wpa_supplicant." + iface + ".conf";
+    {
+        std::ofstream conf(conf_path);
+        conf << "ctrl_interface=/var/run/wpa_supplicant\n";
+        conf << "ap_scan=2\n";
+        conf << "network={\n  ssid=\"" << ssid << "\"\n  mode=2\n";
+        conf << "  frequency=" << (2407 + 5 * channel) << "\n";
+        if (security == "none" || security == "open") {
+            conf << "  key_mgmt=NONE\n";
+        } else {
+            conf << "  key_mgmt=WPA-PSK\n  proto=RSN\n  pairwise=CCMP\n  group=CCMP\n";
+            conf << "  psk=\"" << password << "\"\n";
+        }
+        conf << "}\n";
+    }
+    char iface_buf[IFNAMSIZ];
+    std::snprintf(iface_buf, sizeof iface_buf, "%s", iface.c_str());
+    {
+        char* argv[] = {const_cast<char*>("wpa_cli"), const_cast<char*>("-i"),
+                        iface_buf, const_cast<char*>("terminate"), nullptr};
+        RunAndWait("/usr/sbin/wpa_cli", argv);
+    }
+    char pidfile[64];
+    std::snprintf(pidfile, sizeof pidfile, "/var/run/wpa_supplicant.%s.pid", iface.c_str());
+    char conf_buf[256];
+    std::snprintf(conf_buf, sizeof conf_buf, "%s", conf_path.c_str());
+    char* argv[] = {const_cast<char*>("wpa_supplicant"), const_cast<char*>("-B"),
+                    const_cast<char*>("-i"), iface_buf,
+                    const_cast<char*>("-c"), conf_buf,
+                    const_cast<char*>("-P"), pidfile, nullptr};
+    RunAndWait("/usr/sbin/wpa_supplicant", argv);
+}
+
+void StopPidFile(const std::string& pidfile) {
+    std::ifstream f(pidfile);
+    int pid = 0;
+    f >> pid;
+    if (pid > 0) {
+        kill(pid, SIGTERM);
+    }
+}
+
+// Hands out addresses to the devices that join the board's access point:
+// 100 addresses from .100 of the board's subnet (or every address of a
+// smaller subnet), no gateway, since the board does not route to the
+// internet.
+void StartDhcpServer(const std::string& iface, const std::string& ip, const std::string& mask) {
+    in_addr a{}, m{};
+    inet_pton(AF_INET, ip.c_str(), &a);
+    inet_pton(AF_INET, mask.c_str(), &m);
+    uint32_t host = ntohl(a.s_addr), netmask = ntohl(m.s_addr);
+    uint32_t network = host & netmask, last = network | ~netmask;
+    uint32_t first = network + 1, end = last - 1;
+    if (end - first + 1 >= 200) {
+        first = network + 100;
+        end = network + 199;
+    }
+    auto text = [](uint32_t v) {
+        in_addr x{};
+        x.s_addr = htonl(v);
+        char buf[INET_ADDRSTRLEN];
+        inet_ntop(AF_INET, &x, buf, sizeof buf);
+        return std::string(buf);
+    };
+    std::string conf_path = "/run/udhcpd." + iface + ".conf";
+    std::string leases = "/run/udhcpd." + iface + ".leases";
+    std::string pidfile = "/var/run/udhcpd." + iface + ".pid";
+    StopPidFile(pidfile);
+    {
+        std::ofstream conf(conf_path);
+        conf << "interface " << iface << "\n";
+        conf << "start " << text(first) << "\nend " << text(end) << "\n";
+        conf << "option subnet " << mask << "\n";
+        conf << "lease_file " << leases << "\npidfile " << pidfile << "\n";
+    }
+    { std::ofstream touch(leases, std::ios::app); }
+    char conf_buf[256];
+    std::snprintf(conf_buf, sizeof conf_buf, "%s", conf_path.c_str());
+    char* argv[] = {const_cast<char*>("udhcpd"), conf_buf, nullptr};
+    RunAndWait("/usr/sbin/udhcpd", argv);
+}
+
+// "onBoard" or "usb" for an Ethernet interface: USB adapters sit under a USB
+// controller in the device tree, the on-board MAC does not.
+bool IsUsbInterface(const std::string& iface) {
+    char buf[PATH_MAX];
+    ssize_t n = readlink(("/sys/class/net/" + iface + "/device").c_str(), buf, sizeof buf - 1);
+    if (n <= 0) return false;
+    buf[n] = '\0';
+    return std::strstr(buf, "usb") != nullptr;
 }
 
 const char* SectionKey(Type type) {
@@ -385,16 +492,25 @@ bool IsAdminUp(const std::string& iface) {
 // Returns every interface of the given type, in alphabetical order of their
 // system identifiers. Honours the MAC filter from /config/network.json if
 // set: only interfaces with that MAC are returned.
-std::vector<std::string> GetMatchingInterfaces(Type wanted) {
-    std::string preferredMac;
-    try {
-        nlohmann::json config = ReadConfig();
-        nlohmann::json section = JsonObject(config, SectionKey(wanted));
-        preferredMac = JsonString(section, "mac");
-        std::transform(preferredMac.begin(), preferredMac.end(),
-                       preferredMac.begin(), ::tolower);
-    } catch (...) {
+// The settings Enable applied in this program, or the saved ones before that.
+nlohmann::json CurrentSection(Type type) {
+    int index = static_cast<int>(type);
+    if (index == 0 || index == 1) {
+        std::lock_guard<std::mutex> lock(g_appliedLock);
+        if (g_hasApplied[index]) return g_applied[index];
     }
+    try {
+        return JsonObject(ReadConfig(), SectionKey(type));
+    } catch (...) {
+        return nlohmann::json::object();
+    }
+}
+
+std::vector<std::string> MatchingInterfaces(Type wanted, const nlohmann::json& section) {
+    std::string preferredMac = JsonString(section, "mac");
+    std::transform(preferredMac.begin(), preferredMac.end(),
+                   preferredMac.begin(), ::tolower);
+    std::string port = wanted == Type::Ethernet ? JsonString(section, "port") : std::string{};
 
     std::vector<std::string> all;
     DIR* dir = opendir("/sys/class/net");
@@ -404,11 +520,17 @@ std::vector<std::string> GetMatchingInterfaces(Type wanted) {
         if (name == "." || name == "..") continue;
         if (ClassifyInterface(name) != wanted) continue;
         if (!preferredMac.empty() && ReadMac(name) != preferredMac) continue;
+        // Ethernet is the on-board port unless "usb" asks for a USB adapter.
+        if (wanted == Type::Ethernet && (port == "usb") != IsUsbInterface(name)) continue;
         all.push_back(name);
     }
     closedir(dir);
     std::sort(all.begin(), all.end());
     return all;
+}
+
+std::vector<std::string> GetMatchingInterfaces(Type wanted) {
+    return MatchingInterfaces(wanted, CurrentSection(wanted));
 }
 
 // True if the interface has a Layer-1 carrier (cable plugged in, link up,
@@ -445,6 +567,18 @@ std::string GetInterfaceName(Type wanted) {
 }
 
 void Enable(Type type) {
+    Enable(type, JsonObject(ReadConfig(), SectionKey(type)).dump());
+}
+
+void Enable(Type type, const std::string& sectionJson) {
+    nlohmann::json section;
+    try {
+        section = nlohmann::json::parse(sectionJson);
+    } catch (...) {
+        throw EndpointError(ErrorKind::Argument, "the network settings are not valid");
+    }
+    if (!section.is_object()) section = nlohmann::json::object();
+
     // Load the kernel driver(s) for Ethernet on demand. The on-board MAC
     // and the USB-Ethernet class drivers all ship as modules so boards
     // that never enable Ethernet pay zero boot cost. Order matters: the
@@ -501,27 +635,42 @@ void Enable(Type type) {
     // alphabetical order and use the first one `ip link set up` succeeds
     // on, so the user does not need to pin a MAC just to work around a
     // non-functional netdev.
-    auto candidates = GetMatchingInterfaces(type);
+    auto candidates = MatchingInterfaces(type, section);
     if (candidates.empty()) {
         throw EndpointError(ErrorKind::InvalidOperation,
                             std::string("no ") + SectionKey(type) +
                             " interface is currently present");
     }
 
-    nlohmann::json config = ReadConfig();
-    nlohmann::json section = JsonObject(config, SectionKey(type));
-
     // For WiFi, wpa_supplicant must be started per interface. Needs ssid.
     std::string ssid, password, security;
+    bool accessPoint = false;
+    int channel = 6;
     if (type == Type::Wifi) {
         ssid = JsonString(section, "ssid");
         if (ssid.empty()) {
-            throw EndpointError(ErrorKind::InvalidOperation,
-                                "wifi ssid is empty in /config/network.json");
+            throw EndpointError(ErrorKind::InvalidOperation, "the WiFi network name (SSID) is empty");
         }
         password = JsonString(section, "password");
         security = JsonString(section, "security");
         if (security.empty()) security = "wpa2";
+        accessPoint = JsonString(section, "mode") == "accessPoint";
+        auto ch = section.find("channel");
+        if (ch != section.end() && ch->is_number_integer()) channel = ch->get<int>();
+        if (accessPoint) {
+            if (channel < 1 || channel > 13) {
+                throw EndpointError(ErrorKind::ArgumentOutOfRange, "the WiFi channel must be 1 to 13");
+            }
+            if (security != "none" && security != "open" && password.size() < 8) {
+                throw EndpointError(ErrorKind::InvalidOperation,
+                                    "an access point password needs at least 8 characters");
+            }
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_appliedLock);
+        g_applied[static_cast<int>(type)] = section;
+        g_hasApplied[static_cast<int>(type)] = true;
     }
 
     // Bring every candidate admin-up; collect the ones that accepted it
@@ -531,7 +680,11 @@ void Enable(Type type) {
     std::vector<std::string> adminUp;
     for (const auto& candidate : candidates) {
         if (type == Type::Wifi) {
-            StartWpaSupplicant(candidate, ssid, password, security);
+            if (accessPoint) {
+                StartWpaSupplicantAccessPoint(candidate, ssid, password, security, channel);
+            } else {
+                StartWpaSupplicant(candidate, ssid, password, security);
+            }
         }
         LinkSet(candidate, "up");
         usleep(100 * 1000);  // let the kernel update flags
@@ -560,6 +713,19 @@ void Enable(Type type) {
     }
 
     int metric = MetricForType(type);
+    if (accessPoint) {
+        // The board is the network: its own address (192.168.4.1 unless
+        // set), no gateway, and a DHCP server for the devices that join.
+        auto static_cfg = JsonObject(section, "static");
+        std::string ip = JsonString(static_cfg, "ip");
+        std::string mask = JsonString(static_cfg, "mask");
+        if (ip.empty()) ip = "192.168.4.1";
+        if (mask.empty()) mask = "255.255.255.0";
+        nlohmann::json own = {{"ip", ip}, {"mask", mask}};
+        ApplyStatic(iface, type, own, {});
+        StartDhcpServer(iface, ip, mask);
+        return;
+    }
     if (JsonBool(section, "dhcp", true)) {
         StartDhcp(iface);
         // udhcpc installs a default route with its own metric (0). Wait for it
@@ -580,6 +746,7 @@ void Disable(Type type) {
     std::string iface = GetInterfaceName(type);
     if (iface.empty()) return;
     StopDhcp(iface);
+    StopPidFile("/var/run/udhcpd." + iface + ".pid");
     LinkSet(iface, "down");
 }
 

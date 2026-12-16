@@ -3,7 +3,12 @@
 // else) and drive the hardware through our Core Spi/I2c/Gpio APIs. For the
 // one transport the library ships out of the box - the SoC's parallel RGB
 // panel - we provide ParallelDisplayController; GetDefault()
-// returns one when /config/display.json names type = parallel.
+// returns one when the settings name type = parallel.
+//
+// Settings live in the program: GetSettings starts from the saved settings
+// (/config/display.json), SetSettings changes them for this program only
+// (for example other timings), Enable applies them, and Save keeps them for
+// the next start. Without Save, the board starts again with the saved ones.
 //
 //   using namespace GHIElectronics::Endpoint::Devices::Display;
 //   auto d = DisplayController::GetDefault();
@@ -135,11 +140,17 @@ public:
     // Format24bppRgb input.
     virtual void ShowLogo();
 
-    // The configured settings for the built-in display, or null for custom.
+    // This program's settings for the built-in display: the saved settings
+    // until SetSettings changes them.
     static DisplaySettings GetSettings();
+    // Changes this program's settings. Nothing is applied until Enable, and
+    // nothing is saved until Save.
     static void SetSettings(const DisplaySettings& settings);
+    // Saves this program's settings, so the board starts with them and later
+    // programs read them.
+    static void Save();
 
-    // The built-in Parallel controller if display.json says so, otherwise null.
+    // The built-in Parallel controller if the settings say so, otherwise null.
     static std::unique_ptr<DisplayController> GetDefault();
 };
 
@@ -306,15 +317,32 @@ inline bool ReadLogoBmp(const std::string& name,
 
 }  // namespace detail
 
+namespace detail {
+
+// One set of display settings for the whole program, read from the saved
+// settings the first time it is needed.
+inline endpoint_display_settings_t& CurrentSettings() {
+    static endpoint_display_settings_t settings;
+    static bool loaded = false;
+    if (!loaded) {
+        Core::detail::Check(endpoint_display_get_settings(&settings));
+        loaded = true;
+    }
+    return settings;
+}
+
+}  // namespace detail
+
 inline DisplaySettings DisplayController::GetSettings() {
-    endpoint_display_settings_t raw;
-    Core::detail::Check(endpoint_display_get_settings(&raw));
-    return detail::SettingsFromRaw(raw);
+    return detail::SettingsFromRaw(detail::CurrentSettings());
 }
 
 inline void DisplayController::SetSettings(const DisplaySettings& s) {
-    endpoint_display_settings_t raw = detail::RawFromSettings(s);
-    Core::detail::Check(endpoint_display_set_settings(&raw));
+    detail::CurrentSettings() = detail::RawFromSettings(s);
+}
+
+inline void DisplayController::Save() {
+    Core::detail::Check(endpoint_display_set_settings(&detail::CurrentSettings()));
 }
 
 inline std::unique_ptr<DisplayController> DisplayController::GetDefault() {
@@ -339,7 +367,7 @@ inline int ParallelDisplayController::Height() const {
 }
 
 inline void ParallelDisplayController::Enable() {
-    Core::detail::Check(endpoint_display_enable());
+    Core::detail::Check(endpoint_display_enable_settings(&detail::CurrentSettings()));
     DisplaySettings s = GetSettings();
     if (s.Parallel.has_value()) {
         this->width = s.Parallel->Width;

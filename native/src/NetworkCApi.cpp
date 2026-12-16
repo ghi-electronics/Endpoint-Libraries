@@ -62,6 +62,46 @@ void SaveNetworkConfig(const nlohmann::json& j) {
     }
 }
 
+// Fills one network.json section from the C struct, keeping the keys the
+// struct does not carry (enableAtBoot) from base.
+nlohmann::json SectionFromSettings(int type, const endpoint_network_settings_t* in, nlohmann::json section) {
+    if (!section.is_object()) section = nlohmann::json::object();
+    section["dhcp"] = in->is_dhcp_enabled != 0;
+    section["mac"] = in->mac[0] ? nlohmann::json(std::string(in->mac)) : nlohmann::json(nullptr);
+
+    nlohmann::json static_cfg = (section.contains("static") && section["static"].is_object())
+                                    ? section["static"]
+                                    : nlohmann::json::object();
+    static_cfg["ip"] = in->address[0] ? nlohmann::json(std::string(in->address)) : nlohmann::json(nullptr);
+    static_cfg["mask"] = in->subnet_mask[0] ? nlohmann::json(std::string(in->subnet_mask)) : nlohmann::json(nullptr);
+    static_cfg["gateway"] = in->gateway[0] ? nlohmann::json(std::string(in->gateway)) : nlohmann::json(nullptr);
+    nlohmann::json dns = nlohmann::json::array();
+    for (int i = 0; i < in->dns_count && i < ENDPOINT_NETWORK_MAX_DNS; ++i) {
+        if (in->dns[i][0]) dns.push_back(std::string(in->dns[i]));
+    }
+    static_cfg["dns"] = dns;
+    section["static"] = static_cfg;
+
+    if (type == 0) {  // Ethernet
+        section["port"] = in->port == 1 ? "usb" : "onBoard";
+    }
+    if (type == 1) {  // Wifi
+        section["ssid"] = std::string(in->ssid);
+        section["password"] = std::string(in->password);
+        const char* secStr = "wpa2";
+        switch (in->security) {
+            case 0: secStr = "none"; break;
+            case 1: secStr = "wpa"; break;
+            case 3: secStr = "wpa3"; break;
+            default: secStr = "wpa2"; break;
+        }
+        section["security"] = secStr;
+        section["mode"] = in->mode == 1 ? "accessPoint" : "client";
+        section["channel"] = in->channel > 0 ? in->channel : 6;
+    }
+    return section;
+}
+
 }  // namespace
 
 // type: 0 = Ethernet, 1 = WiFi.
@@ -78,6 +118,25 @@ ENDPOINT_API int endpoint_network_get_interface_name(int type, char* out_buf, in
 
 ENDPOINT_API int endpoint_network_enable(int type) {
     return Call([&] { Network::Enable(static_cast<Network::Type>(type)); });
+}
+
+ENDPOINT_API int endpoint_network_enable_json(int type, const char* section_json) {
+    return Call([&] {
+        if (section_json == nullptr) {
+            throw EndpointError(ErrorKind::Argument, "settings must not be null");
+        }
+        Network::Enable(static_cast<Network::Type>(type), std::string(section_json));
+    });
+}
+
+ENDPOINT_API int endpoint_network_enable_settings(int type, const endpoint_network_settings_t* in) {
+    return Call([&] {
+        if (in == nullptr) {
+            throw EndpointError(ErrorKind::Argument, "settings must not be null");
+        }
+        Network::Enable(static_cast<Network::Type>(type),
+                        SectionFromSettings(type, in, nlohmann::json::object()).dump());
+    });
 }
 
 ENDPOINT_API int endpoint_network_disable(int type) {
@@ -106,6 +165,7 @@ ENDPOINT_API int endpoint_network_get_interface_settings(int type, endpoint_netw
         std::memset(out, 0, sizeof *out);
         out->is_dhcp_enabled = 1;
         out->security = 2;  // Wpa2 default
+        out->channel = 6;
 
         nlohmann::json config = LoadNetworkConfig();
         auto key = SettingsSectionKey(type);
@@ -145,6 +205,12 @@ ENDPOINT_API int endpoint_network_get_interface_settings(int type, endpoint_netw
         else if (sec == "wpa") out->security = 1;
         else if (sec == "wpa3") out->security = 3;
         else out->security = 2;
+
+        auto port = JsonStr(section, "port");
+        out->port = port == "usb" ? 1 : 0;
+        out->mode = JsonStr(section, "mode") == "accessPoint" ? 1 : 0;
+        auto ch = section.find("channel");
+        if (ch != section.end() && ch->is_number_integer()) out->channel = ch->get<int>();
     });
 }
 
@@ -161,35 +227,7 @@ ENDPOINT_API int endpoint_network_set_interface_settings(int type, const endpoin
         nlohmann::json section = (config.contains(key) && config[key].is_object())
                                      ? config[key]
                                      : nlohmann::json::object();
-
-        section["dhcp"] = in->is_dhcp_enabled != 0;
-        section["mac"] = in->mac[0] ? nlohmann::json(std::string(in->mac)) : nlohmann::json(nullptr);
-
-        nlohmann::json static_cfg = (section.contains("static") && section["static"].is_object())
-                                        ? section["static"]
-                                        : nlohmann::json::object();
-        static_cfg["ip"] = in->address[0] ? nlohmann::json(std::string(in->address)) : nlohmann::json(nullptr);
-        static_cfg["mask"] = in->subnet_mask[0] ? nlohmann::json(std::string(in->subnet_mask)) : nlohmann::json(nullptr);
-        static_cfg["gateway"] = in->gateway[0] ? nlohmann::json(std::string(in->gateway)) : nlohmann::json(nullptr);
-        nlohmann::json dns = nlohmann::json::array();
-        for (int i = 0; i < in->dns_count && i < ENDPOINT_NETWORK_MAX_DNS; ++i) {
-            if (in->dns[i][0]) dns.push_back(std::string(in->dns[i]));
-        }
-        static_cfg["dns"] = dns;
-        section["static"] = static_cfg;
-
-        if (type == 1) {  // Wifi
-            section["ssid"] = std::string(in->ssid);
-            section["password"] = std::string(in->password);
-            const char* secStr = "wpa2";
-            switch (in->security) {
-                case 0: secStr = "none"; break;
-                case 1: secStr = "wpa"; break;
-                case 3: secStr = "wpa3"; break;
-                default: secStr = "wpa2"; break;
-            }
-            section["security"] = secStr;
-        }
+        section = SectionFromSettings(type, in, section);
 
         config[key] = section;
         SaveNetworkConfig(config);

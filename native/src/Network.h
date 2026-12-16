@@ -9,8 +9,8 @@
 // /config/network.json, written by the language-side Set/GetInterfaceSettings
 // methods); this header only applies them to live interfaces.
 //
-// Enable() reads /config/network.json, resolves the interface for the given
-// type, brings the link up, starts udhcpc (or applies static), starts
+// Enable() applies the program's settings (or /config/network.json), resolves
+// the interface for the given type, brings the link up, starts udhcpc (or applies static), starts
 // wpa_supplicant for WiFi, writes DNS to /etc/resolv.conf. Throws on failure.
 //
 // Disable() stops udhcpc and brings the interface down.
@@ -29,6 +29,12 @@ std::string GetInterfaceName(Type type);
 // of the given type. Throws EndpointError (InvalidOperation) if no interface
 // of that type is currently present, or if required static fields are empty.
 void Enable(Type type);
+
+// Applies the given settings (one network.json section, as JSON text) without
+// reading or writing the file: the program's runtime settings. Ethernet takes
+// "port" (auto, onBoard, usb); WiFi takes "mode" (client, accessPoint) and,
+// for an access point, "channel".
+void Enable(Type type, const std::string& sectionJson);
 
 // Stops udhcpc and brings the interface of the given type down. Safe to
 // call when not enabled or when no interface is present (no-op in those

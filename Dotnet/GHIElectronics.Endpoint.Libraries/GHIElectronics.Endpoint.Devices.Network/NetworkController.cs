@@ -19,8 +19,13 @@ namespace GHIElectronics.Endpoint.Devices.Network {
     /// WiFi controller matches a built-in WiFi module or any WiFi USB stick.
     /// Enable / Disable apply synchronously and throw on failure (no
     /// interface present, bad settings, driver / DHCP failure).
-    /// Settings persist in <c>/config/network.json</c> through
-    /// <see cref="GetInterfaceSettings"/> / <see cref="SetInterfaceSettings"/>.
+    /// Settings live in the program: <see cref="GetInterfaceSettings"/>
+    /// starts from the saved settings (<c>/config/network.json</c>),
+    /// <see cref="SetInterfaceSettings"/> changes them for this program only,
+    /// <see cref="Enable"/> applies them, and <see cref="Save"/> keeps them
+    /// for the next start. Without Save, the board starts again with the
+    /// saved settings. Ethernet and WiFi work at the same time; Ethernet
+    /// carries the traffic when both reach the internet.
     /// Status (addresses, link, DNS, speed) is the standard
     /// <see cref="System.Net.NetworkInformation.NetworkInterface"/> this
     /// controller exposes.
@@ -28,13 +33,13 @@ namespace GHIElectronics.Endpoint.Devices.Network {
     /// <example>
     /// <code>
     /// var eth = NetworkController.FromType(NetworkType.Ethernet);
-    /// if (eth != null) {
-    ///     var s = eth.GetInterfaceSettings();
-    ///     s.IsDhcpEnabled = true;
-    ///     eth.SetInterfaceSettings(s);
-    ///     eth.Enable();                    // throws if the apply fails
-    ///     Console.WriteLine(eth.IsConnected);
-    /// }
+    /// var s = eth.GetInterfaceSettings();
+    /// s.IsDhcpEnabled = false;
+    /// s.Address = IPAddress.Parse("192.168.0.101");
+    /// s.SubnetMask = IPAddress.Parse("255.255.255.0");
+    /// eth.SetInterfaceSettings(s);
+    /// eth.Enable();                        // this program uses 192.168.0.101
+    /// eth.Save();                          // optional: the board starts with it too
     /// </code>
     /// </example>
     public sealed unsafe class NetworkController {
@@ -56,6 +61,19 @@ namespace GHIElectronics.Endpoint.Devices.Network {
         private const string DhcpPidPath = "/run/endpoint-udhcpc.pid";
 
         private readonly string sectionName;
+
+        // This program's settings, one network.json section per type: the
+        // saved settings until SetInterfaceSettings changes them.
+        private static readonly object settingsLock = new();
+        private static readonly JsonObject?[] current = new JsonObject?[2];
+
+        private JsonObject CurrentSection {
+            get {
+                lock (settingsLock) {
+                    return current[(int)this.Type] ??= LoadConfig()[this.sectionName]?.AsObject()?.DeepClone().AsObject() ?? new JsonObject();
+                }
+            }
+        }
 
         private NetworkController(NetworkType type) {
             this.Type = type;
@@ -169,15 +187,19 @@ namespace GHIElectronics.Endpoint.Devices.Network {
         }
 
         /// <summary>
-        /// Applies the settings from <c>/config/network.json</c> to this
-        /// interface: brings the link up and starts DHCP, or sets the static
-        /// address, or joins the WiFi network. Throws if the apply fails.
-        /// Call synchronously from the user's program; nothing runs
-        /// automatically at boot.
+        /// Applies this program's settings (see <see cref="SetInterfaceSettings"/>)
+        /// to this interface: brings the link up and starts DHCP, or sets the
+        /// static address, or joins the WiFi network (or makes one, for an
+        /// access point). Throws if the apply fails. Does not save the
+        /// settings.
         /// </summary>
         public void Enable() {
             if (UseGenericFallback) { EnableGeneric(); return; }
-            Libendpoint.Check(Libendpoint.NetworkEnable((int)this.Type));
+            string json;
+            lock (settingsLock) {
+                json = this.CurrentSection.ToJsonString();
+            }
+            Libendpoint.Check(Libendpoint.NetworkEnableJson((int)this.Type, json));
         }
 
         /// <summary>
@@ -190,14 +212,17 @@ namespace GHIElectronics.Endpoint.Devices.Network {
         }
 
         /// <summary>
-        /// Reads the current settings for this type from
-        /// <c>/config/network.json</c>. Changes to the returned object do
-        /// nothing until passed back to <see cref="SetInterfaceSettings"/>.
+        /// This program's settings for this type: the saved settings
+        /// (<c>/config/network.json</c>) until <see cref="SetInterfaceSettings"/>
+        /// changes them. Ethernet returns an <see cref="EthernetNetworkInterfaceSettings"/>
+        /// and WiFi a <see cref="WiFiNetworkInterfaceSettings"/>. Changes to
+        /// the returned object do nothing until passed back to
+        /// <see cref="SetInterfaceSettings"/>.
         /// </summary>
         public NetworkInterfaceSettings GetInterfaceSettings() {
-            var section = LoadConfig()[this.sectionName]?.AsObject();
-            if (section == null) {
-                return this.Type == NetworkType.Wifi ? new WiFiNetworkInterfaceSettings() : new NetworkInterfaceSettings();
+            JsonObject section;
+            lock (settingsLock) {
+                section = this.CurrentSection.DeepClone().AsObject();
             }
 
             NetworkInterfaceSettings s = this.Type == NetworkType.Wifi
@@ -205,8 +230,12 @@ namespace GHIElectronics.Endpoint.Devices.Network {
                     Ssid = section["ssid"]?.GetValue<string>() ?? string.Empty,
                     Password = section["password"]?.GetValue<string>() ?? string.Empty,
                     Security = ParseSecurity(section["security"]?.GetValue<string>()),
+                    Mode = section["mode"]?.GetValue<string>() == "accessPoint" ? WiFiMode.AccessPoint : WiFiMode.Client,
+                    Channel = section["channel"]?.GetValue<int>() ?? 6,
                 }
-                : new NetworkInterfaceSettings();
+                : new EthernetNetworkInterfaceSettings {
+                    Port = section["port"]?.GetValue<string>() == "usb" ? EthernetPort.Usb : EthernetPort.OnBoard,
+                };
 
             s.IsDhcpEnabled = section["dhcp"]?.GetValue<bool>() ?? true;
 
@@ -234,16 +263,18 @@ namespace GHIElectronics.Endpoint.Devices.Network {
         }
 
         /// <summary>
-        /// Writes the settings to <c>/config/network.json</c> (persisted
-        /// across reboots). Does NOT apply them to the live interface -
-        /// call <see cref="Enable"/> for that.
+        /// Changes this program's settings for this type. Nothing is applied
+        /// until <see cref="Enable"/>, and nothing is saved until
+        /// <see cref="Save"/>: without Save, the board starts again with the
+        /// saved settings.
         /// </summary>
         public void SetInterfaceSettings(NetworkInterfaceSettings settings) {
             ArgumentNullException.ThrowIfNull(settings);
 
-            var config = LoadConfig();
-            EnsureSection(config, this.sectionName);
-            var section = config[this.sectionName]!.AsObject();
+            JsonObject section;
+            lock (settingsLock) {
+                section = this.CurrentSection.DeepClone().AsObject();
+            }
 
             section["dhcp"] = settings.IsDhcpEnabled;
             section["mac"] = settings.MacAddress == null
@@ -267,8 +298,34 @@ namespace GHIElectronics.Endpoint.Devices.Network {
                 section["ssid"] = wifi.Ssid;
                 section["password"] = wifi.Password;
                 section["security"] = wifi.Security.ToString().ToLowerInvariant();
+                section["mode"] = wifi.Mode == WiFiMode.AccessPoint ? "accessPoint" : "client";
+                section["channel"] = wifi.Channel;
+            }
+            if (settings is EthernetNetworkInterfaceSettings ethernet) {
+                section["port"] = ethernet.Port == EthernetPort.Usb ? "usb" : "onBoard";
             }
 
+            lock (settingsLock) {
+                current[(int)this.Type] = section;
+            }
+        }
+
+        /// <summary>
+        /// Saves this program's settings for this type to
+        /// <c>/config/network.json</c>, so the board starts with them (when
+        /// this type is enabled at boot) and later programs read them.
+        /// </summary>
+        public void Save() {
+            var config = LoadConfig();
+            EnsureSection(config, this.sectionName);
+            var saved = config[this.sectionName]!.AsObject();
+            JsonObject section;
+            lock (settingsLock) {
+                section = this.CurrentSection.DeepClone().AsObject();
+            }
+            foreach (var (key, value) in section) {
+                saved[key] = value?.DeepClone();
+            }
             SaveConfig(config);
         }
 

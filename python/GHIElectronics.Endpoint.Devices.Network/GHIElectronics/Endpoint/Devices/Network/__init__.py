@@ -1,25 +1,31 @@
 """Network on Endpoint, by type (Ethernet, WiFi) instead of system
 identifiers (eth0, wlan0) that change with plug order.
 
-Enable / Disable are runtime-only and do not touch /config/network.json.
-Get/SetInterfaceSettings read and write that file; agent's boot applier
-honours the enableAtBoot flag per section. Status (addresses, link state,
-DNS, speed) is the standard Python surface (``socket``, ``ipaddress``).
+Settings live in the program: GetInterfaceSettings starts from the saved
+settings (/config/network.json), SetInterfaceSettings changes them for this
+program only, Enable applies them, and Save keeps them for the next start.
+Without Save, the board starts again with the saved settings. Ethernet and
+WiFi work at the same time. Status (addresses, link state, DNS, speed) is the
+standard Python surface (``socket``, ``ipaddress``).
 
     from GHIElectronics.Endpoint.Devices.Network import NetworkType, NetworkController
 
     eth = NetworkController.FromType(NetworkType.Ethernet)
-    if eth is not None:
-        eth.Enable()
-        while not eth.IsConnected:
-            time.sleep(0.5)
-        print(f"ethernet is {eth.Name}, connected")
+    s = eth.GetInterfaceSettings()
+    s.IsDhcpEnabled = False
+    s.Address = "192.168.0.101"
+    s.SubnetMask = "255.255.255.0"
+    eth.SetInterfaceSettings(s)
+    eth.Enable()          # this program uses 192.168.0.101
+    eth.Save()            # optional: the board starts with it too
 """
 
+import copy
 import ctypes
 import json
 import os
 import tempfile
+import threading
 from enum import IntEnum
 
 from GHIElectronics.Endpoint.Core._native import native
@@ -49,10 +55,27 @@ class WiFiSecurityType(IntEnum):
     Wpa3 = 3
 
 
+class EthernetPort(IntEnum):
+    """Which Ethernet an Ethernet controller uses: the board's own port or a
+    USB Ethernet adapter. Only one Ethernet works at a time."""
+
+    OnBoard = 0    # the board's own Ethernet port
+    Usb = 1        # a USB Ethernet adapter
+
+
+class WiFiMode(IntEnum):
+    """Whether the WiFi joins a network (Client) or makes its own
+    (AccessPoint)."""
+
+    Client = 0
+    AccessPoint = 1
+
+
 class NetworkInterfaceSettings:
-    """Settings for an Ethernet interface. Read with
-    :meth:`NetworkController.GetInterfaceSettings` and apply with
-    :meth:`NetworkController.SetInterfaceSettings`. For WiFi use
+    """Settings for a network interface. Read with
+    :meth:`NetworkController.GetInterfaceSettings` and change with
+    :meth:`NetworkController.SetInterfaceSettings`. Ethernet returns
+    :class:`EthernetNetworkInterfaceSettings` and WiFi
     :class:`WiFiNetworkInterfaceSettings`."""
 
     def __init__(self):
@@ -64,15 +87,42 @@ class NetworkInterfaceSettings:
         self.MacAddress = None         # str "aa:bb:cc:dd:ee:ff" or None
 
 
+class EthernetNetworkInterfaceSettings(NetworkInterfaceSettings):
+    """Settings for an Ethernet interface. Adds which Ethernet to use."""
+
+    def __init__(self):
+        super().__init__()
+        self.Port = EthernetPort.OnBoard
+
+
 class WiFiNetworkInterfaceSettings(NetworkInterfaceSettings):
-    """Settings for a WiFi interface. Adds SSID + password + security
-    on top of the common fields."""
+    """Settings for a WiFi interface. Adds the network name, password,
+    security and mode on top of the common fields. For an access point,
+    Ssid, Password and Security are the board's own network, Address and
+    SubnetMask its own address (192.168.4.1 and 255.255.255.0 when None),
+    and the devices that join get an address from the board."""
 
     def __init__(self):
         super().__init__()
         self.Ssid = ""
         self.Password = ""
         self.Security = WiFiSecurityType.Wpa2
+        self.Mode = WiFiMode.Client
+        self.Channel = 6               # access point only, 1 to 13
+
+
+# This program's settings, one network.json section per type: the saved
+# settings until SetInterfaceSettings changes them.
+_current = {}
+_current_lock = threading.RLock()
+
+
+def _current_section(type_):
+    with _current_lock:
+        if type_ not in _current:
+            section = _load_config().get(_SECTION_KEYS[type_])
+            _current[type_] = copy.deepcopy(section) if isinstance(section, dict) else {}
+        return _current[type_]
 
 
 class NetworkController:
@@ -131,9 +181,11 @@ class NetworkController:
         return result.value != 0
 
     def Enable(self):
-        """Applies the settings from ``/config/network.json`` to this
-        interface synchronously. Runtime only; does not touch the JSON."""
-        native.network_enable(int(self.Type))
+        """Applies this program's settings (see :meth:`SetInterfaceSettings`)
+        to this interface synchronously. Does not save them."""
+        with _current_lock:
+            text = json.dumps(_current_section(self.Type))
+        native.network_enable_json(int(self.Type), text.encode())
 
     def Disable(self):
         """Stops DHCP and brings the interface down. Runtime only; does
@@ -141,19 +193,24 @@ class NetworkController:
         native.network_disable(int(self.Type))
 
     def GetInterfaceSettings(self):
-        """Reads the current settings for this type from
-        ``/config/network.json``. Changes to the returned object do nothing
-        until passed back to :meth:`SetInterfaceSettings`."""
-        config = _load_config()
-        section = config.get(self._section) or {}
+        """This program's settings for this type: the saved settings
+        (``/config/network.json``) until :meth:`SetInterfaceSettings`
+        changes them. Changes to the returned object do nothing until passed
+        back to :meth:`SetInterfaceSettings`."""
+        with _current_lock:
+            section = copy.deepcopy(_current_section(self.Type))
 
         if self.Type == NetworkType.Wifi:
             s = WiFiNetworkInterfaceSettings()
             s.Ssid = section.get("ssid") or ""
             s.Password = section.get("password") or ""
             s.Security = _parse_security(section.get("security"))
+            s.Mode = WiFiMode.AccessPoint if section.get("mode") == "accessPoint" else WiFiMode.Client
+            channel = section.get("channel")
+            s.Channel = channel if isinstance(channel, int) else 6
         else:
-            s = NetworkInterfaceSettings()
+            s = EthernetNetworkInterfaceSettings()
+            s.Port = EthernetPort.Usb if section.get("port") == "usb" else EthernetPort.OnBoard
 
         s.IsDhcpEnabled = bool(section.get("dhcp", True))
         static = section.get("static") or {}
@@ -166,14 +223,14 @@ class NetworkController:
         return s
 
     def SetInterfaceSettings(self, settings):
-        """Writes the settings to ``/config/network.json`` (persisted
-        across reboots). Does NOT apply them to the live interface -
-        call :meth:`Enable` for that."""
+        """Changes this program's settings for this type. Nothing is applied
+        until :meth:`Enable`, and nothing is saved until :meth:`Save`:
+        without Save, the board starts again with the saved settings."""
         if settings is None:
             raise ValueError("settings must not be None")
 
-        config = _load_config()
-        section = config.get(self._section) or {}
+        with _current_lock:
+            section = copy.deepcopy(_current_section(self.Type))
 
         section["dhcp"] = bool(settings.IsDhcpEnabled)
         section["mac"] = settings.MacAddress
@@ -188,8 +245,25 @@ class NetworkController:
             section["ssid"] = settings.Ssid
             section["password"] = settings.Password
             section["security"] = settings.Security.name.lower().rstrip("_")
+            section["mode"] = "accessPoint" if settings.Mode == WiFiMode.AccessPoint else "client"
+            section["channel"] = int(settings.Channel)
+        if isinstance(settings, EthernetNetworkInterfaceSettings):
+            section["port"] = "usb" if settings.Port == EthernetPort.Usb else "onBoard"
 
-        config[self._section] = section
+        with _current_lock:
+            _current[self.Type] = section
+
+    def Save(self):
+        """Saves this program's settings for this type to
+        ``/config/network.json``, so the board starts with them (when this
+        type is enabled at boot) and later programs read them."""
+        config = _load_config()
+        saved = config.get(self._section)
+        if not isinstance(saved, dict):
+            saved = {}
+        with _current_lock:
+            saved.update(copy.deepcopy(_current_section(self.Type)))
+        config[self._section] = saved
         _save_config(config)
 
 
