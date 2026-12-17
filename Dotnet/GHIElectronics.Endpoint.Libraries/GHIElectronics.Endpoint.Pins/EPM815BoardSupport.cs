@@ -71,5 +71,9 @@ namespace GHIElectronics.Endpoint.Pins {
 
         public ulong WatchdogAddress => EPM815.Watchdog.Address;
         public string WatchdogId => EPM815.Watchdog.Id;
+        public TimeSpan WatchdogMaxTimeout => TimeSpan.FromSeconds(131);  // 4096 x 1024 ticks of the 32 kHz clock
+
+        public ulong RtcAddress => 0x5C004000;
+        public ulong RtcChargeRegister => 0x5000100C;  // PWR_CR3
     }
 }

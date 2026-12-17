@@ -81,6 +81,9 @@ namespace GHIElectronics.Endpoint.Core {
 
         public virtual ulong WatchdogAddress => 0;
         public virtual string WatchdogId => string.Empty;
+        public virtual TimeSpan WatchdogMaxTimeout => TimeSpan.Zero;
+        public virtual ulong RtcAddress => 0;
+        public virtual ulong RtcChargeRegister => 0;
 
         // ---------- helpers ----------
 

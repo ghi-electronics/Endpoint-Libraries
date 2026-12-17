@@ -34,6 +34,9 @@ class RtcController {
 public:
     using TimePoint = std::chrono::system_clock::time_point;
 
+    // The board's RTC. Throws NotSupportedException on a board without one.
+    RtcController() { Core::detail::Check(endpoint_rtc_check()); }
+
     // The time (UTC); .NET's DateTimeOffset
     TimePoint DateTime() const { return RtcDateTime(); }
     void DateTime(TimePoint value) { RtcDateTime(value); }

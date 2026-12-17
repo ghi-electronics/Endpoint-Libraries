@@ -16,6 +16,7 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 #include "CApi.h"
@@ -90,6 +91,68 @@ ENDPOINT_API int endpoint_image_rgb888_to_rgb565(const uint8_t* source, int pixe
             const uint16_t px = static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
             destination[i * 2 + 0] = static_cast<uint8_t>(px & 0xFF);
             destination[i * 2 + 1] = static_cast<uint8_t>(px >> 8);
+        }
+    });
+}
+
+// Pixels from a source format to a display's bits per pixel (16, 24 or 32),
+// into a buffer the caller owns. sourceFormat is System.Drawing.Imaging's
+// PixelFormat value: Format16bppRgb565, Format24bppRgb (B, G, R),
+// Format32bppRgb or Format32bppArgb (B, G, R, A). The targets are RGB565
+// little-endian, B G R, and B G R X.
+//
+// Here for the same reason as the conversion above: a 1920x1080 HDMI frame
+// is two million pixels, many seconds in interpreted Python.
+ENDPOINT_API int endpoint_pixels_convert(const uint8_t* source, int sourceFormat, uint8_t* target,
+                                         int targetBpp, int pixelCount) {
+    return Call([&] {
+        if (source == nullptr || target == nullptr || pixelCount <= 0) {
+            throw EndpointError(ErrorKind::Argument, "Converting pixels needs a source, a target and a pixel count");
+        }
+        constexpr int Rgb565 = 0x21006, Rgb24 = 0x21808, Rgb32 = 0x22009, Argb32 = 0x26200A;
+        int sourceBytes;
+        switch (sourceFormat) {
+            case Rgb565: sourceBytes = 2; break;
+            case Rgb24: sourceBytes = 3; break;
+            case Rgb32:
+            case Argb32: sourceBytes = 4; break;
+            default: throw EndpointError(ErrorKind::NotSupported, "Unsupported source pixel format");
+        }
+        if (targetBpp != 16 && targetBpp != 24 && targetBpp != 32) {
+            throw EndpointError(ErrorKind::NotSupported, "The display must have 16, 24 or 32 bits per pixel");
+        }
+        const int targetBytes = targetBpp / 8;
+        if (sourceBytes == targetBytes && (sourceBytes != 4 || targetBpp == 32)) {
+            std::memcpy(target, source, static_cast<size_t>(pixelCount) * sourceBytes);
+            return;
+        }
+        for (int i = 0; i < pixelCount; i++) {
+            const uint8_t* s = source + static_cast<size_t>(i) * sourceBytes;
+            uint8_t* t = target + static_cast<size_t>(i) * targetBytes;
+            uint32_t r, g, b;
+            if (sourceBytes == 2) {
+                const uint32_t lo = s[0], hi = s[1];
+                const uint32_t r5 = hi >> 3, g6 = ((hi & 0x07) << 3) | (lo >> 5), b5 = lo & 0x1F;
+                r = (r5 << 3) | (r5 >> 2);
+                g = (g6 << 2) | (g6 >> 4);
+                b = (b5 << 3) | (b5 >> 2);
+            } else {
+                b = s[0];
+                g = s[1];
+                r = s[2];
+            }
+            if (targetBpp == 16) {
+                const uint16_t px = static_cast<uint16_t>(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+                t[0] = static_cast<uint8_t>(px & 0xFF);
+                t[1] = static_cast<uint8_t>(px >> 8);
+            } else {
+                t[0] = static_cast<uint8_t>(b);
+                t[1] = static_cast<uint8_t>(g);
+                t[2] = static_cast<uint8_t>(r);
+                if (targetBpp == 32) {
+                    t[3] = 0;
+                }
+            }
         }
     });
 }

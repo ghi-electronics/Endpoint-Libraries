@@ -12,6 +12,7 @@
 #include <string>
 #include <thread>
 
+#include "ChipHardware.h"
 #include "EndpointDevices.h"
 #include "Errors.h"
 #include "PhysicalMemory.h"
@@ -22,10 +23,8 @@ namespace GHIElectronics::Endpoint::Internal {
 
 namespace {
 
-constexpr uint64_t WatchdogAddress = 0x5A002000;  // IWDG2, the watchdog that programs use
-
 std::string WatchdogDevice() {
-    auto number = EndpointDevices::Find("watchdog", "watchdog", WatchdogAddress);
+    auto number = EndpointDevices::Find("watchdog", "watchdog", CurrentChipHardware().watchdogAddress);
     if (number < 0) {
         ThrowInvalidOperation("The watchdog is not enabled in this firmware: update the board's firmware");
     }
@@ -33,6 +32,18 @@ std::string WatchdogDevice() {
 }
 
 }  // namespace
+
+int WatchdogImpl::MaxTimeoutMs() {
+    auto milliseconds = CurrentChipHardware().watchdogMaxTimeoutMs;
+    if (milliseconds <= 0) {
+        ThrowNotSupported("This board has no watchdog");
+    }
+    return milliseconds;
+}
+
+WatchdogImpl::WatchdogImpl() {
+    MaxTimeoutMs();
+}
 
 WatchdogImpl::~WatchdogImpl() {
     // An enabled watchdog stays enabled: with nobody to reset it, the board
@@ -48,8 +59,9 @@ bool WatchdogImpl::IsEnabled() {
 }
 
 void WatchdogImpl::Enable(int timeoutMs) {
-    if (timeoutMs <= 0 || timeoutMs > MaxTimeoutMs) {
-        ThrowArgumentOutOfRange("The timeout must be more than 0 and at most 131 seconds");
+    auto maxMs = MaxTimeoutMs();
+    if (timeoutMs <= 0 || timeoutMs > maxMs) {
+        ThrowArgumentOutOfRange("The timeout must be more than 0 and at most " + std::to_string(maxMs / 1000) + " seconds");
     }
     int seconds = (timeoutMs + 999) / 1000;
 
@@ -104,19 +116,24 @@ namespace Rtc {
 
 namespace {
 
-constexpr uint64_t RtcAddress = 0x5C004000;
-
-// PWR_CR3: VBE switches VBAT charging on, VBRS picks 1.5 kOhm instead of 5 kOhm
-constexpr uint64_t PwrCr3 = 0x5000100C;
+// STM32MP1 PWR_CR3: VBE switches VBAT charging on, VBRS picks 1.5 kOhm instead of 5 kOhm
 constexpr uint32_t ChargeEnable = 1u << 8, ChargeFast = 1u << 9;
 
+}  // namespace
+
 std::string Device() {
-    auto number = EndpointDevices::Find("rtc", "rtc", RtcAddress);
+    auto address = CurrentChipHardware().rtcAddress;
+    if (address == 0) {
+        ThrowNotSupported("This board has no RTC");
+    }
+    auto number = EndpointDevices::Find("rtc", "rtc", address);
     if (number < 0) {
         ThrowInvalidOperation("The RTC is not enabled in this firmware: update the board's firmware");
     }
     return "/dev/rtc" + std::to_string(number);
 }
+
+namespace {
 
 // The system lets one program at a time open the RTC: open it only for
 // each call, and wait a little if another program has it
@@ -190,9 +207,12 @@ void SetChargeMode(int chargeMode) {
         case 2: bits = ChargeEnable; break;
         default: ThrowArgumentOutOfRange("The charge modes are None, Fast and Slow");
     }
-    // The charging register is the STM32MP1's: only where its RTC is
     Device();
-    PhysicalMemory::Modify(PwrCr3, ChargeEnable | ChargeFast, bits);
+    auto chargeRegister = CurrentChipHardware().rtcChargeRegister;
+    if (chargeRegister == 0) {
+        ThrowNotSupported("This board's RTC has no backup battery charging");
+    }
+    PhysicalMemory::Modify(chargeRegister, ChargeEnable | ChargeFast, bits);
 }
 
 }  // namespace Rtc

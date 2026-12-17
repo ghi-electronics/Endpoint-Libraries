@@ -98,6 +98,7 @@ int endpoint_update_apply(char* reason, int reasonSize, char* message, int messa
 int endpoint_update_confirm(int* waiting);
 int endpoint_update_set_indicator(void* update, int pin, int onValue);
 int endpoint_update_show_failure(void* update);
+int endpoint_rtc_check(void);
 int endpoint_rtc_read_time(int64_t* secondsUtc);
 int endpoint_rtc_set_time(int64_t secondsUtc);
 int endpoint_rtc_is_valid(int* valid);

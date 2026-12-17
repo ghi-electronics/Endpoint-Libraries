@@ -102,7 +102,7 @@ ENDPOINT_API int endpoint_watchdog_check_name(const char* name) {
 }
 
 ENDPOINT_API int endpoint_watchdog_max_timeout(int* milliseconds) {
-    return Call([&] { *milliseconds = WatchdogImpl::MaxTimeoutMs; });
+    return Call([&] { *milliseconds = WatchdogImpl::MaxTimeoutMs(); });
 }
 
 ENDPOINT_API int endpoint_watchdog_is_enabled(void* watchdog, int* enabled) {
@@ -122,6 +122,11 @@ ENDPOINT_API int endpoint_watchdog_disable(void* watchdog) {
 }
 
 // ---------------------------------------------------------------- RTC
+
+// RtcController's constructor: throws when the board has no RTC
+ENDPOINT_API int endpoint_rtc_check() {
+    return Call([&] { Rtc::Device(); });
+}
 
 ENDPOINT_API int endpoint_rtc_read_time(int64_t* secondsUtc) {
     return Call([&] { *secondsUtc = Rtc::ReadTime(); });

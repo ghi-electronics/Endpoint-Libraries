@@ -97,7 +97,7 @@ struct WiFiClient {
     std::string MacAddress;          // "9e:6d:ac:bc:19:ba"
     std::string Address;             // "192.168.4.100", empty while the device has none
     std::string HostName;            // the name the device gave when it asked for an address, or empty
-    int SignalStrength = 0;          // dBm, for example -40
+    int SignalStrength = 0;          // dBm, for example -40; 0 when the WiFi chip does not report it
     std::chrono::seconds ConnectedTime{0};
 };
 

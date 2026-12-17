@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using GHIElectronics.Endpoint.Core;
 using GHIElectronics.Endpoint.Core.Internal;
 using Iot.Device.Rtc;
 
@@ -37,10 +38,7 @@ namespace GHIElectronics.Endpoint.Devices.Rtc {
         private const nuint ReadTimeRequest = 0x80247009;  // RTC_RD_TIME
         private const nuint SetTimeRequest = 0x4024700A;   // RTC_SET_TIME
 
-        private const ulong RtcAddress = 0x5C004000;
-
-        // PWR_CR3: VBE switches VBAT charging on, VBRS picks 1.5 kΩ instead of 5 kΩ
-        private const ulong PwrCr3 = 0x5000100C;
+        // STM32MP1 PWR_CR3: VBE switches VBAT charging on, VBRS picks 1.5 kΩ instead of 5 kΩ
         private const uint ChargeEnable = 1u << 8, ChargeFast = 1u << 9;
 
         // struct rtc_time
@@ -52,9 +50,14 @@ namespace GHIElectronics.Endpoint.Devices.Rtc {
         private readonly string device;
         private bool disposed;
 
-        /// <summary>The chip's RTC</summary>
+        /// <summary>The board's RTC</summary>
+        /// <exception cref="NotSupportedException">The board has no RTC.</exception>
         public RtcController() {
-            var number = EndpointDevices.Find("rtc", "rtc", RtcAddress);
+            var address = BoardSupport.Current.RtcAddress;
+            if (address == 0) {
+                throw new NotSupportedException("This board has no RTC");
+            }
+            var number = EndpointDevices.Find("rtc", "rtc", address);
             if (number < 0) {
                 throw new InvalidOperationException("The RTC is not enabled in this firmware: update the board's firmware");
             }
@@ -92,7 +95,11 @@ namespace GHIElectronics.Endpoint.Devices.Rtc {
                 BatteryChargeMode.Slow => ChargeEnable,
                 _ => throw new ArgumentOutOfRangeException(nameof(chargeMode), chargeMode, null),
             };
-            PhysicalMemory.Modify(PwrCr3, ChargeEnable | ChargeFast, bits);
+            var chargeRegister = BoardSupport.Current.RtcChargeRegister;
+            if (chargeRegister == 0) {
+                throw new NotSupportedException("This board's RTC has no backup battery charging");
+            }
+            PhysicalMemory.Modify(chargeRegister, ChargeEnable | ChargeFast, bits);
         }
 
         // TODO: backup memory (TinyCLR API) in the chip's TAMP backup registers

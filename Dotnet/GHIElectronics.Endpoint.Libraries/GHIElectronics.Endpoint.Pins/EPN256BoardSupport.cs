@@ -69,5 +69,9 @@ namespace GHIElectronics.Endpoint.Pins {
 
         public ulong WatchdogAddress => EPN256.Watchdog.Address;
         public string WatchdogId => EPN256.Watchdog.Id;
+        public TimeSpan WatchdogMaxTimeout => TimeSpan.FromSeconds(32);  // 32.768 s at the longest
+
+        public ulong RtcAddress => 0x40410000;
+        public ulong RtcChargeRegister => 0;  // no backup battery charging control
     }
 }

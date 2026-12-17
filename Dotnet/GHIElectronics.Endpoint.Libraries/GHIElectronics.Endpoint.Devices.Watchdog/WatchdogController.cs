@@ -32,9 +32,13 @@ namespace GHIElectronics.Endpoint.Devices.Watchdog {
         private bool disposed;
 
         private WatchdogController() {
+            if (BoardSupport.Current.WatchdogAddress == 0) {
+                throw new NotSupportedException("This board has no watchdog");
+            }
         }
 
         /// <summary>The board's watchdog</summary>
+        /// <exception cref="NotSupportedException">The board has no watchdog.</exception>
         public static WatchdogController GetDefault() => new();
 
         /// <summary>The watchdog named <paramref name="name"/>: the board's <c>Watchdog.Id</c> constant.</summary>
@@ -44,7 +48,7 @@ namespace GHIElectronics.Endpoint.Devices.Watchdog {
                 : throw new ArgumentException($"There is no watchdog named \"{name}\": use the chip's Watchdog.Id constant", nameof(name));
 
         /// <summary>The longest timeout the hardware supports.</summary>
-        public TimeSpan MaxTimeout => TimeSpan.FromSeconds(131);
+        public TimeSpan MaxTimeout => BoardSupport.Current.WatchdogMaxTimeout;
 
         /// <summary>Whether this controller has enabled the watchdog (and not disabled it)</summary>
         public bool IsEnabled {

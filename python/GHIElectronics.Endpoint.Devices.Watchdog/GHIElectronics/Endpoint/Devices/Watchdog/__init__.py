@@ -45,7 +45,7 @@ class WatchdogController:
 
     @property
     def MaxTimeout(self):
-        """131 seconds (4096 x 1024 ticks of the chip's 32 kHz clock)"""
+        """The longest timeout the board's watchdog takes (131 seconds on EPM815)"""
         milliseconds = native.out_int()
         native.watchdog_max_timeout(native.ref(milliseconds))
         return datetime.timedelta(milliseconds=milliseconds.value)

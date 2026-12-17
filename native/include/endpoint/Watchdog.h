@@ -37,7 +37,7 @@ public:
         handle_ = Handle(handle);
     }
 
-    // 131 seconds (4096 x 1024 ticks of the chip's 32 kHz clock)
+    // The longest timeout the board's watchdog takes (131 s on EPM815)
     std::chrono::milliseconds MaxTimeout() const {
         int milliseconds = 0;
         Core::detail::Check(endpoint_watchdog_max_timeout(&milliseconds));

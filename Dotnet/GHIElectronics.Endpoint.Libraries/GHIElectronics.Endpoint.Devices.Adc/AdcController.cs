@@ -20,7 +20,11 @@ namespace GHIElectronics.Endpoint.Devices.Adc {
     /// </example>
     public sealed class AdcController : AnalogController {
         /// <summary>A controller for all of Endpoint's analog inputs.</summary>
+        /// <exception cref="NotSupportedException">The board has no analog inputs.</exception>
         public AdcController() {
+            if (Inputs.Length == 0) {
+                throw new NotSupportedException("This board has no analog inputs");
+            }
             // Voltage reference comes from the chip's primary converter: ADC1
             // on EPM815, EADC0 on EPN256 / EPN128. Either chip reports 3.3 V
             // in practice; we read it from the IIO driver so there is no

@@ -137,7 +137,7 @@ class WiFiClient:
         self.MacAddress = macAddress          # "9e:6d:ac:bc:19:ba" (phones often use a random one per network)
         self.Address = address                # "192.168.4.100", or None while the device has none
         self.HostName = hostName              # the name the device gave when it asked for an address, or None
-        self.SignalStrength = signalStrength  # dBm, for example -40 (closer to 0 is stronger)
+        self.SignalStrength = signalStrength  # dBm, for example -40 (closer to 0 is stronger); 0 when the WiFi chip does not report it
         self.ConnectedTime = connectedTime    # datetime.timedelta
 
     def __repr__(self):

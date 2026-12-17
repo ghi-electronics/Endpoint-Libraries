@@ -232,9 +232,11 @@ inline void Register(IBoardSupport* board) {
 // its static initializer runs at program start, registering the right board
 // for the detected chip.
 //
-// Not needed for shared-library consumers (libendpoint.so) because .so link
-// rules do not do archive member selection.
-extern "C" int endpoint_internal_board_support_init_token;
+// A board driver .so (libendpoint-zero2w.so) includes this header too, so its
+// reference is resolved against libendpoint.so when it is loaded: the token is
+// exported (visibility "default", as for endpoint_register_board_support
+// below), or loading the driver fails with "undefined symbol".
+extern "C" __attribute__((visibility("default"))) int endpoint_internal_board_support_init_token;
 
 // Globally-unique namespace name so this does not shadow any
 // GHIElectronics::Endpoint::Core::Internal name lookup inside src/.

@@ -254,7 +254,7 @@ const auto _register_chip = []() {
 // Force-link marker referenced from BoardSupport.h. See the comment above
 // its forward declaration in that header for why this exists. The value is
 // irrelevant; only the symbol presence matters.
-extern "C" int endpoint_internal_board_support_init_token = 0;
+extern "C" __attribute__((visibility("default"))) int endpoint_internal_board_support_init_token = 0;
 
 // See the comment above the declaration in endpoint/BoardSupport.h.
 extern "C" __attribute__((visibility("default")))

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <mutex>
+#include <string>
 
 namespace GHIElectronics::Endpoint::Internal {
 
@@ -10,9 +11,12 @@ namespace GHIElectronics::Endpoint::Internal {
 // which then keeps it fed. Without Disable, the board restarts after the timeout.
 class WatchdogImpl {
 public:
-    static constexpr int MaxTimeoutMs = 131'000;  // 4096 x 1024 ticks of the chip's 32 kHz clock
+    // The longest timeout the board's watchdog takes; throws NotSupported
+    // on a board without a watchdog
+    static int MaxTimeoutMs();
 
-    WatchdogImpl() = default;
+    // Throws NotSupported on a board without a watchdog
+    WatchdogImpl();
     ~WatchdogImpl();
 
     WatchdogImpl(const WatchdogImpl&) = delete;
@@ -34,6 +38,8 @@ private:
 // The chip's RTC, as .NET IoT's RtcBase (Endpoint's GHIElectronics.Endpoint.Devices.Rtc).
 // It counts UTC; times are seconds since 1970-01-01 UTC.
 namespace Rtc {
+// The RTC's device; throws NotSupported on a board without an RTC
+std::string Device();
 int64_t ReadTime();
 void SetTime(int64_t secondsUtc);
 bool IsValid();

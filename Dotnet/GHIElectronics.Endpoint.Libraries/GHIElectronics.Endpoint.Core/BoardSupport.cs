@@ -113,6 +113,15 @@ namespace GHIElectronics.Endpoint.Core {
 
         /// <summary>Stable identifier to pass to <c>WatchdogController.FromName</c>.</summary>
         string WatchdogId { get; }
+
+        /// <summary>The longest timeout the board's watchdog takes. <see cref="TimeSpan.Zero"/> if the board has no watchdog.</summary>
+        TimeSpan WatchdogMaxTimeout { get; }
+
+        /// <summary>The platform-device MMIO address identifying the RTC kernel node. 0 if the board has no RTC.</summary>
+        ulong RtcAddress { get; }
+
+        /// <summary>The register that sets the RTC's backup battery charging. 0 if the board has no charging control.</summary>
+        ulong RtcChargeRegister { get; }
     }
 
     /// <summary>

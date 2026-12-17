@@ -23,7 +23,7 @@ namespace GHIElectronics.Endpoint.Devices.Network {
         /// <summary>The name the device gave when it asked for an address (for example "Dat-iPhone"), or null.</summary>
         public string? HostName { get; }
 
-        /// <summary>The device's signal at the board, in dBm (for example -40; closer to 0 is stronger).</summary>
+        /// <summary>The device's signal at the board, in dBm (for example -40; closer to 0 is stronger). 0 when the board's WiFi chip does not report it.</summary>
         public int SignalStrength { get; }
 
         /// <summary>How long the device has been connected.</summary>

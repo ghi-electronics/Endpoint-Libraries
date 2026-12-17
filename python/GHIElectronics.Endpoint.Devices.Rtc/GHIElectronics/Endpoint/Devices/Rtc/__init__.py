@@ -40,7 +40,11 @@ def _read():
 
 
 class RtcController:
-    """The chip's RTC"""
+    """The board's RTC"""
+
+    def __init__(self):
+        """Raises NotSupportedException on a board without an RTC"""
+        native.rtc_check()
 
     @property
     def DateTime(self):

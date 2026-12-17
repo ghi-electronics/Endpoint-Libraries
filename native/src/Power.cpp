@@ -22,7 +22,6 @@ namespace {
 // right before power off
 const std::string PowerFolder = "/sys/devices/platform/endpoint-power/";
 
-constexpr uint64_t RtcAddress = 0x5C004000;
 constexpr int WakeupPinMask = 0x3F;  // wakeup inputs 1 to 6
 
 std::string ReadLine(const std::string& path) {
@@ -67,11 +66,8 @@ void Write(const std::string& path, const std::string& text, const std::string& 
 }
 
 std::string WakeAlarm() {
-    auto number = EndpointDevices::Find("rtc", "rtc", RtcAddress);
-    if (number < 0) {
-        ThrowInvalidOperation("The RTC is not enabled in this firmware: update the board's firmware");
-    }
-    return "/sys/class/rtc/rtc" + std::to_string(number) + "/wakealarm";
+    // "/dev/rtcN" becomes "/sys/class/rtc/rtcN/wakealarm"
+    return "/sys/class/rtc/" + Rtc::Device().substr(5) + "/wakealarm";
 }
 
 int64_t NowMs() {

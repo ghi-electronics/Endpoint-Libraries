@@ -343,12 +343,17 @@ class ParallelDisplayController(DisplayController):
                 at = (y + r) * self._stride + x * 2
                 self._fb[at:at + row_bytes] = source[r * source_stride:r * source_stride + row_bytes]
             return
-        row = bytearray(row_bytes)
+        # The whole region in one native call, then one copy per row
+        converted = bytearray(row_bytes * height)
+        _convert_row(pixels, converted, format_, self._target_bpp, width * height)
+        if x == 0 and row_bytes == self._stride:
+            at = y * self._stride
+            self._fb[at:at + len(converted)] = converted
+            return
+        view = memoryview(converted)
         for r in range(height):
-            src = pixels[r * source_stride : r * source_stride + source_stride]
-            _convert_row(src, row, format_, self._target_bpp, width)
             at = (y + r) * self._stride + x * target_bytes_per_pixel
-            self._fb[at:at + row_bytes] = row
+            self._fb[at:at + row_bytes] = view[r * row_bytes:(r + 1) * row_bytes]
 
     def Dispose(self):
         try:
@@ -536,57 +541,24 @@ def _write_parallel(p):
     }
 
 
+def _pixels(buffer):
+    """buffer's bytes as a ctypes array, without a copy for a bytearray.
+    No ctypes.cast: its reference cycle would keep each frame's buffer alive
+    until the garbage collector runs, and frames are megabytes."""
+    view = memoryview(buffer).cast("B")
+    if view.readonly:
+        view = memoryview(bytearray(view))
+    return (ctypes.c_uint8 * len(view)).from_buffer(view)
+
+
 def _convert_row(src, dst, format_, target_bpp, pixels):
-    if format_ == PixelFormat.Format16bppRgb565 and target_bpp == 16:
-        dst[: pixels * 2] = src[: pixels * 2]
-        return
-    if target_bpp == 16:
-        src_bpp = 3 if format_ == PixelFormat.Format24bppRgb else 4
-        for p in range(pixels):
-            b = src[p * src_bpp + 0]
-            g = src[p * src_bpp + 1]
-            r = src[p * src_bpp + 2]
-            v = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
-            dst[p * 2 + 0] = v & 0xFF
-            dst[p * 2 + 1] = (v >> 8) & 0xFF
-        return
-    if target_bpp == 24:
-        if format_ == PixelFormat.Format24bppRgb:
-            dst[: pixels * 3] = src[: pixels * 3]
-            return
-        if format_ in (PixelFormat.Format32bppRgb, PixelFormat.Format32bppArgb):
-            for p in range(pixels):
-                dst[p * 3 + 0] = src[p * 4 + 0]
-                dst[p * 3 + 1] = src[p * 4 + 1]
-                dst[p * 3 + 2] = src[p * 4 + 2]
-            return
-    if target_bpp == 32:
-        # BGRX8888 target (MA35D1 DCUltra default). Source bytes are
-        # {B, G, R} / {B, G, R, A} little-endian; destination is
-        # {B, G, R, X}. Unpack RGB565 by replicating the top bits down.
-        if format_ == PixelFormat.Format16bppRgb565:
-            for p in range(pixels):
-                lo = src[p * 2 + 0]
-                hi = src[p * 2 + 1]
-                r5 = (hi >> 3) & 0x1F
-                g6 = ((hi & 0x07) << 3) | ((lo >> 5) & 0x07)
-                b5 = lo & 0x1F
-                dst[p * 4 + 0] = (b5 << 3) | (b5 >> 2)
-                dst[p * 4 + 1] = (g6 << 2) | (g6 >> 4)
-                dst[p * 4 + 2] = (r5 << 3) | (r5 >> 2)
-                dst[p * 4 + 3] = 0
-            return
-        if format_ == PixelFormat.Format24bppRgb:
-            for p in range(pixels):
-                dst[p * 4 + 0] = src[p * 3 + 0]
-                dst[p * 4 + 1] = src[p * 3 + 1]
-                dst[p * 4 + 2] = src[p * 3 + 2]
-                dst[p * 4 + 3] = 0
-            return
-        if format_ in (PixelFormat.Format32bppRgb, PixelFormat.Format32bppArgb):
-            dst[: pixels * 4] = src[: pixels * 4]
-            return
-    raise NotImplementedError(f"Cannot convert {format_} to {target_bpp}bpp")
+    """Converts `pixels` pixels of src (in format_) into dst, a bytearray, for
+    a display with target_bpp bits per pixel. The loop runs in the native
+    library: a full HDMI frame in interpreted Python takes seconds."""
+    source = _pixels(src)
+    target = _pixels(dst)
+    native.pixels_convert(source, int(format_), target, int(target_bpp), int(pixels))
+    del source, target  # let go of the buffers right away
 
 
 def _read_24bit_bmp(path):

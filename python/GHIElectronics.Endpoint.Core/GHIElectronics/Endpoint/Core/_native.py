@@ -175,6 +175,7 @@ _FUNCTIONS = {
     "update_confirm": [_out_int],
     "update_set_indicator": [_handle, _int, _int],
     "update_show_failure": [_handle],
+    "rtc_check": [],
     "rtc_read_time": [_out_int64],
     "rtc_set_time": [_int64],
     "rtc_is_valid": [_out_int],
@@ -435,6 +436,9 @@ _FUNCTIONS = {
     # about eleven seconds in interpreted Python and milliseconds in C.
     "image_decode": [_bytes_ptr, _int, _out_bytes_ptr, _out_int, _out_int],
     "image_rgb888_to_rgb565": [_bytes_ptr, _int, _bytes_ptr],
+    # pixels_convert: the same, from a display pixel format to a display's
+    # bits per pixel (DisplayController.Flush on a 24 or 32 bpp display)
+    "pixels_convert": [_bytes_ptr, _int, _bytes_ptr, _int, _int],
     "font_init": [_bytes_ptr, _int, _out_handle],
     "font_metrics": [_handle, _int, _out_int, _out_int, _out_int],
     "font_rasterize": [_handle, _int, _int, _out_bytes_ptr, _out_int, _out_int, _out_int, _out_int, _out_int],
