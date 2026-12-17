@@ -66,6 +66,8 @@ namespace GHIElectronics.Endpoint.Drawing {
                 Libendpoint.Check(Libendpoint.ImageDecode(src, fileBytes.Length, out pixels, out w, out h));
             }
             try {
+                // The decoder gives R, G, B; Rgb888 is B, G, R
+                Libendpoint.Check(Libendpoint.ImageSwapRedBlue(pixels, w * h));
                 var managed = new byte[w * h * 3];
                 Marshal.Copy((nint)pixels, managed, 0, managed.Length);
                 return new Image(w, h, PixelFormat.Rgb888, managed);

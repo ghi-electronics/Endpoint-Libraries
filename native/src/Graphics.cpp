@@ -14,6 +14,7 @@
 //                             FontHandle; the caller's buffer can be
 //                             released as soon as init returns.
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -91,6 +92,157 @@ ENDPOINT_API int endpoint_image_rgb888_to_rgb565(const uint8_t* source, int pixe
             const uint16_t px = static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
             destination[i * 2 + 0] = static_cast<uint8_t>(px & 0xFF);
             destination[i * 2 + 1] = static_cast<uint8_t>(px >> 8);
+        }
+    });
+}
+
+// Drawing's PixelFormat values, and the order the image decoder gives
+constexpr int CanvasRgb565 = 2, CanvasRgb888 = 3, CanvasArgb8888 = 4, DecoderRgb888 = 103;
+
+int CanvasBytesPerPixel(int format) {
+    switch (format) {
+        case CanvasRgb565: return 2;
+        case CanvasRgb888:
+        case DecoderRgb888: return 3;
+        case CanvasArgb8888: return 4;
+        default: return 0;
+    }
+}
+
+// A width x height block of pixels into a Drawing Canvas buffer at (x, y),
+// clipped to the canvas and converted to its format: Canvas.DrawImage in
+// every language. Formats are Drawing's PixelFormat: Rgb565 (low byte
+// first), Rgb888 (B, G, R), Argb8888 (B, G, R, A). Source format 103 is
+// R, G, B, as endpoint_image_decode gives it.
+ENDPOINT_API int endpoint_canvas_draw_pixels(const uint8_t* source, int sourceFormat, int width, int height,
+                                             uint8_t* canvas, int canvasFormat, int canvasWidth,
+                                             int canvasHeight, int x, int y) {
+    return Call([&] {
+        const int sourceBytes = CanvasBytesPerPixel(sourceFormat);
+        const int targetBytes = canvasFormat == DecoderRgb888 ? 0 : CanvasBytesPerPixel(canvasFormat);
+        if (sourceBytes == 0 || sourceFormat == CanvasArgb8888) {
+            throw EndpointError(ErrorKind::NotSupported, "DrawImage takes Rgb565 or Rgb888 pixels");
+        }
+        if (targetBytes == 0) {
+            throw EndpointError(ErrorKind::NotSupported, "DrawImage draws only into an Rgb565, Rgb888 or Argb8888 canvas");
+        }
+        if (source == nullptr || canvas == nullptr || width <= 0 || height <= 0) {
+            return;
+        }
+        const int sourceX = x < 0 ? -x : 0;
+        const int sourceY = y < 0 ? -y : 0;
+        const int targetX = x + sourceX;
+        const int targetY = y + sourceY;
+        const int clipWidth = std::min(width - sourceX, canvasWidth - targetX);
+        const int clipHeight = std::min(height - sourceY, canvasHeight - targetY);
+        if (clipWidth <= 0 || clipHeight <= 0) {
+            return;
+        }
+        for (int row = 0; row < clipHeight; row++) {
+            const uint8_t* s = source + (static_cast<size_t>(sourceY + row) * width + sourceX) * sourceBytes;
+            uint8_t* t = canvas + (static_cast<size_t>(targetY + row) * canvasWidth + targetX) * targetBytes;
+            if (sourceFormat == canvasFormat) {
+                std::memcpy(t, s, static_cast<size_t>(clipWidth) * sourceBytes);
+                continue;
+            }
+            for (int column = 0; column < clipWidth; column++, s += sourceBytes, t += targetBytes) {
+                uint32_t r, g, b;
+                if (sourceBytes == 2) {
+                    const uint32_t lo = s[0], hi = s[1];
+                    const uint32_t r5 = hi >> 3, g6 = ((hi & 0x07) << 3) | (lo >> 5), b5 = lo & 0x1F;
+                    r = (r5 << 3) | (r5 >> 2);
+                    g = (g6 << 2) | (g6 >> 4);
+                    b = (b5 << 3) | (b5 >> 2);
+                } else if (sourceFormat == DecoderRgb888) {
+                    r = s[0];
+                    g = s[1];
+                    b = s[2];
+                } else {
+                    b = s[0];
+                    g = s[1];
+                    r = s[2];
+                }
+                if (targetBytes == 2) {
+                    const uint16_t px = static_cast<uint16_t>(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+                    t[0] = static_cast<uint8_t>(px & 0xFF);
+                    t[1] = static_cast<uint8_t>(px >> 8);
+                } else {
+                    t[0] = static_cast<uint8_t>(b);
+                    t[1] = static_cast<uint8_t>(g);
+                    t[2] = static_cast<uint8_t>(r);
+                    if (targetBytes == 4) {
+                        t[3] = 0xFF;  // the image is opaque
+                    }
+                }
+            }
+        }
+    });
+}
+
+// One rasterized glyph (8-bit coverage, gw x gh) blended in color over a
+// Drawing Canvas buffer at (x, y), clipped: Canvas.DrawText on Rgb565,
+// Rgb888 and Argb8888 canvases. Same blend as .NET's Canvas.
+ENDPOINT_API int endpoint_canvas_blend_glyph(const uint8_t* glyph, int glyphWidth, int glyphHeight,
+                                             uint8_t* canvas, int canvasFormat, int canvasWidth,
+                                             int canvasHeight, int x, int y, int red, int green, int blue) {
+    return Call([&] {
+        const int bytes = canvasFormat == DecoderRgb888 ? 0 : CanvasBytesPerPixel(canvasFormat);
+        if (bytes == 0) {
+            throw EndpointError(ErrorKind::NotSupported, "DrawText draws only into an Rgb565, Rgb888, Argb8888 or Monochrome canvas");
+        }
+        if (glyph == nullptr || canvas == nullptr) {
+            return;
+        }
+        const int sourceX = x < 0 ? -x : 0;
+        const int sourceY = y < 0 ? -y : 0;
+        const int targetX = x + sourceX;
+        const int targetY = y + sourceY;
+        const int clipWidth = std::min(glyphWidth - sourceX, canvasWidth - targetX);
+        const int clipHeight = std::min(glyphHeight - sourceY, canvasHeight - targetY);
+        if (clipWidth <= 0 || clipHeight <= 0) {
+            return;
+        }
+        for (int row = 0; row < clipHeight; row++) {
+            const uint8_t* coverage = glyph + static_cast<size_t>(sourceY + row) * glyphWidth + sourceX;
+            uint8_t* t = canvas + (static_cast<size_t>(targetY + row) * canvasWidth + targetX) * bytes;
+            for (int column = 0; column < clipWidth; column++, t += bytes) {
+                const int a = coverage[column];
+                if (a == 0) {
+                    continue;
+                }
+                const int inv = 255 - a;
+                if (bytes == 2) {
+                    int r = red, g = green, b = blue;
+                    if (a != 255) {
+                        const int old = t[0] | (t[1] << 8);
+                        r = (red * a + (((old >> 11) & 0x1F) << 3) * inv) / 255;
+                        g = (green * a + (((old >> 5) & 0x3F) << 2) * inv) / 255;
+                        b = (blue * a + ((old & 0x1F) << 3) * inv) / 255;
+                    }
+                    const uint16_t px = static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+                    t[0] = static_cast<uint8_t>(px & 0xFF);
+                    t[1] = static_cast<uint8_t>(px >> 8);
+                } else {
+                    t[0] = static_cast<uint8_t>((blue * a + t[0] * inv) / 255);
+                    t[1] = static_cast<uint8_t>((green * a + t[1] * inv) / 255);
+                    t[2] = static_cast<uint8_t>((red * a + t[2] * inv) / 255);
+                    if (bytes == 4) {
+                        t[3] = static_cast<uint8_t>(a + t[3] * inv / 255);  // the text is opaque
+                    }
+                }
+            }
+        }
+    });
+}
+
+// R, G, B (the image decoder's order) to B, G, R (Drawing's Rgb888), in place
+ENDPOINT_API int endpoint_image_swap_red_blue(uint8_t* pixels, int pixelCount) {
+    return Call([&] {
+        if (pixels == nullptr || pixelCount <= 0) {
+            return;
+        }
+        for (int i = 0; i < pixelCount; i++) {
+            std::swap(pixels[i * 3], pixels[i * 3 + 2]);
         }
     });
 }

@@ -306,7 +306,7 @@ class Widget:
         - ``SetBackgroundImage(rgb565_bytes, width, height)`` — raw RGB565
           pixel bytes (little-endian).
         - ``SetBackgroundImage(image)`` — a decoded ``Drawing.Image`` (JPG /
-          PNG / BMP / ...). The image's RGB888 pixels are converted to
+          PNG / BMP / ...). The image's Rgb888 pixels are converted to
           RGB565 and copied into native storage.
         """
         # Deferred import: Drawing module imports native too; keep the
@@ -321,12 +321,13 @@ class Widget:
                     "not yet supported (Rgb888 only).")
             w, h = source.Width, source.Height
             src = bytes(source._pixels)
-            # libendpoint does the per-pixel pass. It is one iteration per
-            # pixel, so a 1024x600 wallpaper is 614,400 of them: about eleven
-            # seconds written out in Python, milliseconds in C.
+            # libendpoint does the per-pixel pass (Rgb888 is B, G, R). It is
+            # one iteration per pixel, so a 1024x600 wallpaper is 614,400 of
+            # them: about eleven seconds written out in Python, milliseconds in C.
             source_buffer = (ctypes.c_uint8 * len(src)).from_buffer_copy(src)
             rgb565 = (ctypes.c_uint8 * (w * h * 2))()
-            native.image_rgb888_to_rgb565(source_buffer, w * h, rgb565)
+            native.canvas_draw_pixels(source_buffer, int(_DrawingPixelFormat.Rgb888), w, h,
+                                      rgb565, int(_DrawingPixelFormat.Rgb565), w, h, 0, 0)
             self._set_bg_image_bytes(rgb565, w, h)
             return
 

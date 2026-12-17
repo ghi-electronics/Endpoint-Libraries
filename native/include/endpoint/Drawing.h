@@ -33,8 +33,8 @@ namespace Drawing {
 enum class PixelFormat : int {
     Monochrome = 1,  // 1 bpp, MSB-first packed (SSD1306 / SH1106 OLEDs)
     Rgb565     = 2,  // 16 bpp little-endian (on-board panel, most SPI TFTs)
-    Rgb888     = 3,  // 24 bpp R-G-B byte order (parallel RGB panels @ 24 bpp)
-    Argb8888   = 4,  // 32 bpp A-R-G-B byte order (off-screen compositing)
+    Rgb888     = 3,  // 24 bpp, B-G-R byte order, as the display stores it
+    Argb8888   = 4,  // 32 bpp, B-G-R-A byte order, as the display stores it
 };
 
 // A 32-bit color with 8 bits each of alpha, red, green, blue. Canvas maps
@@ -64,14 +64,15 @@ struct Color {
                      static_cast<uint8_t>(rgb));
     }
 
-    // Common colors: names match System.Drawing / CSS where they overlap.
+    // Common colors, with the same names and values as System.Drawing.Color.
     // constexpr factory methods: C++ can't have `static const Color` as
     // class-level members cleanly.
     static constexpr Color Transparent() { return Color(0, 0, 0, 0); }
     static constexpr Color Black()       { return Color(0x00, 0x00, 0x00); }
     static constexpr Color White()       { return Color(0xFF, 0xFF, 0xFF); }
     static constexpr Color Red()         { return Color(0xFF, 0x00, 0x00); }
-    static constexpr Color Green()       { return Color(0x00, 0xFF, 0x00); }
+    static constexpr Color Green()       { return Color(0x00, 0x80, 0x00); }
+    static constexpr Color Lime()        { return Color(0x00, 0xFF, 0x00); }
     static constexpr Color Blue()        { return Color(0x00, 0x00, 0xFF); }
     static constexpr Color Yellow()      { return Color(0xFF, 0xFF, 0x00); }
     static constexpr Color Cyan()        { return Color(0x00, 0xFF, 0xFF); }
@@ -85,10 +86,13 @@ struct Color {
 };
 
 namespace detail {
+    // The image decoder's R, G, B order, for endpoint_canvas_draw_pixels
+    constexpr int DecoderRgb888 = 103;
+
     // Pack an sRGB Color into 5-6-5. Stored little-endian (LSB first) to
-    // match /dev/fb0 on little-endian ARM, so DisplayController::Flush can
-    // pass the buffer straight through. SPI TFT controllers that expect
-    // MSB-first (ILI9341, ST7735) need a byte swap on write.
+    // match the display's memory, so DisplayController::Flush can pass the
+    // buffer straight through. SPI TFT controllers that expect MSB-first
+    // (ILI9341, ST7735) need a byte swap on write.
     constexpr uint16_t ToRgb565(Color c) {
         return static_cast<uint16_t>(((c.R & 0xF8) << 8) | ((c.G & 0xFC) << 3) | (c.B >> 3));
     }
@@ -118,8 +122,8 @@ public:
 
     // Decode an image file into an in-memory bitmap. The decoder (stb_image
     // inside libendpoint) picks JPG/PNG/BMP/GIF/TGA from the file's magic
-    // bytes. Internal format is always Rgb888 - Canvas::DrawImage converts
-    // to the target canvas's format on draw.
+    // bytes. Internal format is always Rgb888 (B, G, R) - Canvas::DrawImage
+    // converts to the target canvas's format on draw.
     static Image Load(const uint8_t* fileBytes, size_t length) {
         if (fileBytes == nullptr || length == 0) {
             throw Core::ArgumentException("Image file bytes are empty.");
@@ -132,6 +136,8 @@ public:
             img.width_ = w;
             img.height_ = h;
             img.format_ = PixelFormat::Rgb888;
+            // The decoder gives R, G, B; Rgb888 is B, G, R
+            Core::detail::Check(endpoint_image_swap_red_blue(raw, w * h));
             img.pixels_.assign(raw, raw + static_cast<size_t>(w) * h * 3);
             endpoint_image_free(raw);
             return img;
@@ -252,12 +258,12 @@ public:
             }
             case PixelFormat::Rgb888:
                 for (size_t i = 0; i < b.size(); i += 3) {
-                    b[i] = color.R; b[i + 1] = color.G; b[i + 2] = color.B;
+                    b[i] = color.B; b[i + 1] = color.G; b[i + 2] = color.R;
                 }
                 break;
             case PixelFormat::Argb8888:
                 for (size_t i = 0; i < b.size(); i += 4) {
-                    b[i] = color.A; b[i + 1] = color.R; b[i + 2] = color.G; b[i + 3] = color.B;
+                    b[i] = color.B; b[i + 1] = color.G; b[i + 2] = color.R; b[i + 3] = color.A;
                 }
                 break;
         }
@@ -287,12 +293,12 @@ public:
             }
             case PixelFormat::Rgb888: {
                 int i = (y * this->width_ + x) * 3;
-                b[i] = color.R; b[i + 1] = color.G; b[i + 2] = color.B;
+                b[i] = color.B; b[i + 1] = color.G; b[i + 2] = color.R;
                 break;
             }
             case PixelFormat::Argb8888: {
                 int i = (y * this->width_ + x) * 4;
-                b[i] = color.A; b[i + 1] = color.R; b[i + 2] = color.G; b[i + 3] = color.B;
+                b[i] = color.B; b[i + 1] = color.G; b[i + 2] = color.R; b[i + 3] = color.A;
                 break;
             }
         }
@@ -355,21 +361,16 @@ public:
         MidpointCircle(cx, cy, radius, color, /*fill=*/true);
     }
 
-    // Planned - not implemented in the managed prototype; needs an LVGL-backed
-    // native backend. Matches .NET's throwing stub.
+    // Not available yet: throws NotImplementedException, as in .NET
     void DrawArc(int /*cx*/, int /*cy*/, int /*radius*/, int /*startDeg*/, int /*endDeg*/,
                  Color /*color*/, int /*thickness*/ = 1) {
-        throw Core::NotImplementedException("DrawArc is pending the LVGL-backed native implementation.");
+        throw Core::NotImplementedException("DrawArc is not available yet.");
     }
 
     // Rasterize `text` with `font` at `sizePx`, top-left at (x, y).
     // Alpha-blends against whatever is already in the canvas. The font is
     // rasterized on every call; cache into a Canvas and re-blit for high FPS.
     void DrawText(const std::string& text, const Font& font, int x, int y, int sizePx, Color color) {
-        if (this->format_ != PixelFormat::Rgb565 && this->format_ != PixelFormat::Monochrome) {
-            throw Core::NotSupportedException(
-                "DrawText into this canvas is not implemented (Rgb565 and Monochrome targets only).");
-        }
         if (sizePx <= 0 || text.empty()) return;
 
         int ascent = 0, descent = 0, lineGap = 0;
@@ -423,11 +424,13 @@ public:
         if (fileBytes == nullptr || length == 0) {
             throw Core::ArgumentException("Image file bytes are empty.");
         }
+        CheckImageTarget();
         uint8_t* raw = nullptr;
         int w = 0, h = 0;
         Core::detail::Check(endpoint_image_decode(fileBytes, static_cast<int>(length), &raw, &w, &h));
         try {
-            BlitPixels(raw, static_cast<size_t>(w) * h * 3, x, y, w, h, PixelFormat::Rgb888);
+            // Straight from the decoder's buffer (R, G, B) into the canvas
+            DrawPixels(raw, detail::DecoderRgb888, w, h, x, y);
         } catch (...) {
             endpoint_image_free(raw);
             throw;
@@ -478,53 +481,35 @@ private:
         }
     }
 
+    void CheckImageTarget() const {
+        if (this->format_ == PixelFormat::Monochrome) {
+            throw Core::NotSupportedException(
+                "DrawImage draws only into an Rgb565, Rgb888 or Argb8888 canvas, not Monochrome.");
+        }
+    }
+
+    // width x height pixels into this canvas at (x, y): libendpoint clips
+    // and converts them to the canvas's format
+    void DrawPixels(const uint8_t* source, int sourceFormat, int width, int height, int x, int y) {
+        Core::detail::Check(endpoint_canvas_draw_pixels(source, sourceFormat, width, height,
+            this->buffer_.data(), static_cast<int>(this->format_), this->width_, this->height_, x, y));
+    }
+
     void BlitPixels(const uint8_t* pixels, size_t length, int x, int y,
                     int width, int height, Drawing::PixelFormat format) {
         if (width <= 0 || height <= 0) return;
-        if (this->format_ != PixelFormat::Rgb565) {
-            throw Core::NotSupportedException(
-                "DrawImage into a non-Rgb565 canvas is not implemented (Rgb565 target only).");
-        }
+        CheckImageTarget();
         int srcBpp = 0;
         if      (format == PixelFormat::Rgb565) srcBpp = 2;
         else if (format == PixelFormat::Rgb888) srcBpp = 3;
         else {
             throw Core::NotSupportedException(
-                "DrawImage source format not supported (Rgb565 and Rgb888 only).");
+                "DrawImage takes Rgb565 or Rgb888 pixels.");
         }
         if (length < static_cast<size_t>(width) * height * srcBpp) {
             throw Core::ArgumentException("Pixel buffer is smaller than width * height * bytes-per-pixel.");
         }
-
-        // Clip (x, y, width, height) to the canvas bounds.
-        int srcX = std::max(0, -x);
-        int srcY = std::max(0, -y);
-        int dstX = x + srcX;
-        int dstY = y + srcY;
-        int clipW = std::min(width  - srcX, this->width_  - dstX);
-        int clipH = std::min(height - srcY, this->height_ - dstY);
-        if (clipW <= 0 || clipH <= 0) return;
-
-        int srcStride = width * srcBpp;
-        int dstStride = this->width_ * 2;
-        auto& buf = this->buffer_;
-
-        for (int row = 0; row < clipH; ++row) {
-            int srcRow = (srcY + row) * srcStride + srcX * srcBpp;
-            int dstRow = (dstY + row) * dstStride + dstX * 2;
-            if (format == PixelFormat::Rgb565) {
-                std::memcpy(buf.data() + dstRow, pixels + srcRow, static_cast<size_t>(clipW) * 2);
-            } else {
-                for (int col = 0; col < clipW; ++col) {
-                    uint8_t r = pixels[srcRow + col * 3 + 0];
-                    uint8_t g = pixels[srcRow + col * 3 + 1];
-                    uint8_t b = pixels[srcRow + col * 3 + 2];
-                    uint16_t px = static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
-                    buf[dstRow + col * 2 + 0] = static_cast<uint8_t>(px & 0xFF);
-                    buf[dstRow + col * 2 + 1] = static_cast<uint8_t>(px >> 8);
-                }
-            }
-        }
+        DrawPixels(pixels, static_cast<int>(format), width, height, x, y);
     }
 
     // Stamp an 8-bit grayscale glyph bitmap into a 1bpp Monochrome canvas.
@@ -555,47 +540,12 @@ private:
         }
     }
 
-    // Alpha-blends an 8-bit grayscale glyph bitmap over the current RGB565
-    // canvas contents at (dst_x, dst_y). Clipping is handled per-pixel.
+    // Blends an 8-bit grayscale glyph bitmap over the canvas at (dstX, dstY),
+    // in libendpoint (Rgb565, Rgb888 and Argb8888)
     void AlphaBlendGlyph(const uint8_t* glyph, int gw, int gh, int dstX, int dstY, Color color) {
-        int srcX0 = std::max(0, -dstX);
-        int srcY0 = std::max(0, -dstY);
-        int dstX0 = dstX + srcX0;
-        int dstY0 = dstY + srcY0;
-        int clipW = std::min(gw - srcX0, this->width_  - dstX0);
-        int clipH = std::min(gh - srcY0, this->height_ - dstY0);
-        if (clipW <= 0 || clipH <= 0) return;
-
-        int srcR = color.R, srcG = color.G, srcB = color.B;
-        int dstStride = this->width_ * 2;
-        auto& buf = this->buffer_;
-
-        for (int row = 0; row < clipH; ++row) {
-            int srcRow = (srcY0 + row) * gw + srcX0;
-            int dstRow = (dstY0 + row) * dstStride + dstX0 * 2;
-            for (int col = 0; col < clipW; ++col) {
-                int a = glyph[srcRow + col];
-                if (a == 0) continue;
-                int dstOff = dstRow + col * 2;
-                if (a == 255) {
-                    uint16_t px = static_cast<uint16_t>(((srcR & 0xF8) << 8) | ((srcG & 0xFC) << 3) | (srcB >> 3));
-                    buf[dstOff]     = static_cast<uint8_t>(px & 0xFF);
-                    buf[dstOff + 1] = static_cast<uint8_t>(px >> 8);
-                } else {
-                    uint16_t old = static_cast<uint16_t>(buf[dstOff] | (buf[dstOff + 1] << 8));
-                    int oldR = ((old >> 11) & 0x1F) << 3;
-                    int oldG = ((old >> 5)  & 0x3F) << 2;
-                    int oldB = (old        & 0x1F) << 3;
-                    int inv  = 255 - a;
-                    int r = (srcR * a + oldR * inv) / 255;
-                    int g = (srcG * a + oldG * inv) / 255;
-                    int b = (srcB * a + oldB * inv) / 255;
-                    uint16_t px = static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
-                    buf[dstOff]     = static_cast<uint8_t>(px & 0xFF);
-                    buf[dstOff + 1] = static_cast<uint8_t>(px >> 8);
-                }
-            }
-        }
+        Core::detail::Check(endpoint_canvas_blend_glyph(glyph, gw, gh, this->buffer_.data(),
+            static_cast<int>(this->format_), this->width_, this->height_, dstX, dstY,
+            color.R, color.G, color.B));
     }
 };
 

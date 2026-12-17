@@ -36,8 +36,8 @@ class PixelFormat:
 
     Monochrome = 1  # 1 bpp, MSB-first packed (SSD1306 / SH1106 OLEDs)
     Rgb565 = 2      # 16 bpp little-endian (on-board panel, most SPI TFTs)
-    Rgb888 = 3      # 24 bpp R-G-B byte order (parallel RGB panels @ 24 bpp)
-    Argb8888 = 4    # 32 bpp A-R-G-B byte order (off-screen compositing)
+    Rgb888 = 3      # 24 bpp, B-G-R byte order, as the display stores it
+    Argb8888 = 4    # 32 bpp, B-G-R-A byte order, as the display stores it
 
 
 # ------------------------------------------------------------------
@@ -69,13 +69,14 @@ class Color:
         return Color((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF)
 
 
-# Common colors — names match System.Drawing / CSS where they overlap.
+# Common colors, with the same names and values as System.Drawing.Color.
 # Attached after the class body to sidestep the forward-reference problem.
 Color.Transparent = Color(0, 0, 0, 0)
 Color.Black       = Color(0x00, 0x00, 0x00)
 Color.White       = Color(0xFF, 0xFF, 0xFF)
 Color.Red         = Color(0xFF, 0x00, 0x00)
-Color.Green       = Color(0x00, 0xFF, 0x00)
+Color.Green       = Color(0x00, 0x80, 0x00)
+Color.Lime        = Color(0x00, 0xFF, 0x00)
 Color.Blue        = Color(0x00, 0x00, 0xFF)
 Color.Yellow      = Color(0xFF, 0xFF, 0x00)
 Color.Cyan        = Color(0x00, 0xFF, 0xFF)
@@ -93,7 +94,7 @@ Color.Orange      = Color(0xFF, 0xA5, 0x00)
 # ------------------------------------------------------------------
 
 class Image:
-    """A decoded image (JPEG / PNG / BMP / GIF / TGA — detected from the
+    """A decoded image (JPEG / PNG / BMP / GIF / TGA, detected from the
     file's magic bytes), ready to blit into a Canvas. Decode runs once in
     Image.Load; Canvas.DrawImage then just blits + converts."""
 
@@ -101,13 +102,13 @@ class Image:
         self.Width = width
         self.Height = height
         self.PixelFormat = pixel_format
-        # Internal RGB888 pixel bytes — read by Canvas.DrawImage / Widget.
+        # Internal RGB888 pixel bytes, read by Canvas.DrawImage / Widget.
         self._pixels = pixels
 
     @staticmethod
     def Load(file_bytes):
         """Decode an image file into an in-memory bitmap. The returned Image
-        is the format-neutral handle — pass it to Canvas.DrawImage / Widget
+        is the format-neutral handle: pass it to Canvas.DrawImage / Widget
         .SetBackgroundImage."""
         if file_bytes is None:
             raise ArgumentException("file_bytes must not be None")
@@ -122,6 +123,8 @@ class Image:
         native.image_decode(src, len(data),
                             ctypes.byref(out_pixels), ctypes.byref(out_w), ctypes.byref(out_h))
         try:
+            # The decoder gives R, G, B; Rgb888 is B, G, R
+            native.image_swap_red_blue(out_pixels, out_w.value * out_h.value)
             byte_count = out_w.value * out_h.value * 3
             # Copy pixels out of native storage into a managed bytes object so
             # the native allocation can be freed immediately.
@@ -197,6 +200,10 @@ def _byte_count_for(width, height, fmt):
     raise ArgumentOutOfRangeException(f"Unsupported pixel format: {fmt}")
 
 
+# The image decoder's R, G, B order, for libendpoint's canvas_draw_pixels
+_DECODER_RGB888 = 103
+
+
 class Canvas:
     """A pixel buffer plus the primitives to draw into it. Pick the size
     and PixelFormat at Create() time; when done, hand Buffer to whichever
@@ -220,7 +227,6 @@ class Canvas:
         self.Height = int(height)
         self.PixelFormat = pixel_format
         self._buffer = bytearray(_byte_count_for(self.Width, self.Height, pixel_format))
-        self._converted = None  # DrawImage's RGB565 rows, kept between calls
         self._disposed = False
 
     @staticmethod
@@ -252,9 +258,10 @@ class Canvas:
             px = _rgb565(color)
             buf[:] = bytes([px & 0xFF, (px >> 8) & 0xFF]) * (len(buf) // 2)
         elif fmt == PixelFormat.Rgb888:
-            buf[:] = bytes([color.R, color.G, color.B]) * (len(buf) // 3)
+            # B, G, R (, A), as the display and System.Drawing store it
+            buf[:] = bytes([color.B, color.G, color.R]) * (len(buf) // 3)
         elif fmt == PixelFormat.Argb8888:
-            buf[:] = bytes([color.A, color.R, color.G, color.B]) * (len(buf) // 4)
+            buf[:] = bytes([color.B, color.G, color.R, color.A]) * (len(buf) // 4)
 
     def SetPixel(self, x, y, color):
         """Set a single pixel. No-op if (x, y) is outside the canvas."""
@@ -278,10 +285,10 @@ class Canvas:
             buf[i + 1] = (px >> 8) & 0xFF
         elif fmt == PixelFormat.Rgb888:
             i = (y * self.Width + x) * 3
-            buf[i] = color.R; buf[i + 1] = color.G; buf[i + 2] = color.B
+            buf[i] = color.B; buf[i + 1] = color.G; buf[i + 2] = color.R
         elif fmt == PixelFormat.Argb8888:
             i = (y * self.Width + x) * 4
-            buf[i] = color.A; buf[i + 1] = color.R; buf[i + 2] = color.G; buf[i + 3] = color.B
+            buf[i] = color.B; buf[i + 1] = color.G; buf[i + 2] = color.R; buf[i + 3] = color.A
 
     def DrawLine(self, x0, y0, x1, y1, color, thickness=1):
         """Bresenham line, honoring thickness by stamping an r-pixel disc at each step."""
@@ -329,13 +336,21 @@ class Canvas:
             return
         fmt = self.PixelFormat
         buf = self._buffer
-        # Rgb565 fast path: slice-assign one scanline at a time.
+        # Color formats: slice-assign one scanline at a time.
+        pixel = None
         if fmt == PixelFormat.Rgb565:
             px = _rgb565(color)
-            row = bytes([px & 0xFF, (px >> 8) & 0xFF]) * (x1 - x0)
-            stride = self.Width * 2
+            pixel = bytes([px & 0xFF, (px >> 8) & 0xFF])
+        elif fmt == PixelFormat.Rgb888:
+            pixel = bytes([color.B, color.G, color.R])
+        elif fmt == PixelFormat.Argb8888:
+            pixel = bytes([color.B, color.G, color.R, color.A])
+        if pixel is not None:
+            size = len(pixel)
+            row = pixel * (x1 - x0)
+            stride = self.Width * size
             for yy in range(y0, y1):
-                off = yy * stride + x0 * 2
+                off = yy * stride + x0 * size
                 buf[off: off + len(row)] = row
             return
         # Fallback: per-pixel (less common formats).
@@ -353,9 +368,8 @@ class Canvas:
         self._midpoint_circle(cx, cy, radius, color, fill=True)
 
     def DrawArc(self, cx, cy, radius, start_deg, end_deg, color, thickness=1):
-        """Planned — not implemented in the managed prototype; needs an
-        LVGL-backed native backend."""
-        raise NotImplementedException("DrawArc is pending the LVGL-backed native implementation.")
+        """Not available yet: raises NotImplementedException."""
+        raise NotImplementedException("DrawArc is not available yet.")
 
     def DrawText(self, text, font, x, y, size_px, color):
         """Rasterize `text` with `font` at `size_px`, top-left at (x, y).
@@ -367,10 +381,6 @@ class Canvas:
             raise ArgumentException("text must not be None")
         if font is None:
             raise ArgumentException("font must not be None")
-        if self.PixelFormat not in (PixelFormat.Rgb565, PixelFormat.Monochrome):
-            raise NotSupportedException(
-                f"DrawText into a {self.PixelFormat} canvas is not implemented "
-                "(Rgb565 and Monochrome targets only).")
         if size_px <= 0 or len(text) == 0:
             return
 
@@ -425,6 +435,7 @@ class Canvas:
             # Encoded file bytes: decode then blit.
             if len(source) == 0:
                 raise ArgumentException("Image file bytes are empty.")
+            self._check_image_target()
             data = bytes(source)
             src = (ctypes.c_uint8 * len(data)).from_buffer_copy(data)
             out_pixels = ctypes.POINTER(ctypes.c_uint8)()
@@ -432,12 +443,8 @@ class Canvas:
             native.image_decode(src, len(data),
                                 ctypes.byref(out_pixels), ctypes.byref(out_w), ctypes.byref(out_h))
             try:
-                if self.PixelFormat != PixelFormat.Rgb565:
-                    raise NotSupportedException(
-                        f"DrawImage into a {self.PixelFormat} canvas is not implemented "
-                        "in the managed prototype (Rgb565 target only).")
                 # Straight from the decoder's buffer into the canvas, converted natively
-                self._blit_rgb888(ctypes.addressof(out_pixels.contents), x, y, out_w.value, out_h.value)
+                self._draw_pixels(out_pixels, _DECODER_RGB888, out_w.value, out_h.value, x, y)
             finally:
                 native.image_free(out_pixels)
             return
@@ -449,7 +456,6 @@ class Canvas:
         """Release the pixel buffer. Idempotent."""
         self._disposed = True
         self._buffer = bytearray()
-        self._converted = None
 
     def __del__(self):
         try: self.Dispose()
@@ -495,78 +501,40 @@ class Canvas:
                 x -= 1
                 err += 2 * (y - x) + 1
 
+    def _check_image_target(self):
+        if self.PixelFormat == PixelFormat.Monochrome:
+            raise NotSupportedException(
+                "DrawImage draws only into an Rgb565, Rgb888 or Argb8888 canvas, not Monochrome.")
+
     def _blit_pixels(self, pixels, x, y, width, height, pixel_format):
         if width <= 0 or height <= 0:
             return
-        if self.PixelFormat != PixelFormat.Rgb565:
-            raise NotSupportedException(
-                f"DrawImage into a {self.PixelFormat} canvas is not implemented "
-                "in the managed prototype (Rgb565 target only).")
+        self._check_image_target()
         if pixel_format == PixelFormat.Rgb565:
             src_bpp = 2
         elif pixel_format == PixelFormat.Rgb888:
             src_bpp = 3
         else:
             raise NotSupportedException(
-                f"DrawImage source format {pixel_format} is not implemented "
-                "(Rgb565 and Rgb888 only).")
+                f"DrawImage takes Rgb565 or Rgb888 pixels, not {pixel_format}.")
         if len(pixels) < width * height * src_bpp:
             raise ArgumentException("Pixel buffer is smaller than width * height * bytes-per-pixel.")
+        source = (ctypes.c_uint8 * (width * height * src_bpp)).from_buffer_copy(pixels, 0)
+        self._draw_pixels(source, int(pixel_format), width, height, x, y)
 
-        # Clip (x, y, width, height) to the canvas bounds.
-        src_x = max(0, -x)
-        src_y = max(0, -y)
-        dst_x = x + src_x
-        dst_y = y + src_y
-        clip_w = min(width - src_x, self.Width - dst_x)
-        clip_h = min(height - src_y, self.Height - dst_y)
-        if clip_w <= 0 or clip_h <= 0:
-            return
+    def _canvas(self):
+        """The canvas buffer as a ctypes array, without a copy (no ctypes.cast:
+        its reference cycle would keep the buffer alive until a collection)"""
+        return (ctypes.c_uint8 * len(self._buffer)).from_buffer(self._buffer)
 
-        src_stride = width * src_bpp
-        dst_stride = self.Width * 2
-        buf = self._buffer
-
-        if pixel_format == PixelFormat.Rgb565:
-            for row in range(clip_h):
-                src_off = (src_y + row) * src_stride + src_x * src_bpp
-                dst_off = (dst_y + row) * dst_stride + dst_x * 2
-                buf[dst_off: dst_off + clip_w * 2] = pixels[src_off: src_off + clip_w * 2]
-        else:  # Rgb888: converted natively (a Python loop is seconds per frame)
-            source = (ctypes.c_uint8 * (width * height * 3)).from_buffer_copy(pixels, 0)
-            self._blit_rgb888(ctypes.addressof(source), x, y, width, height)
-
-    def _blit_rgb888(self, address, x, y, width, height):
-        # RGB888 pixels (width x height) at a native address into this Rgb565
-        # canvas at (x, y), clipped. One libendpoint call converts the rows
-        # that show, then plain slice copies place them (a native call per
-        # row costs more than the conversion itself from Python).
-        src_x = max(0, -x)
-        src_y = max(0, -y)
-        dst_x = x + src_x
-        dst_y = y + src_y
-        clip_w = min(width - src_x, self.Width - dst_x)
-        clip_h = min(height - src_y, self.Height - dst_y)
-        if clip_w <= 0 or clip_h <= 0:
-            return
-        pointer = ctypes.POINTER(ctypes.c_uint8)
-        size = width * clip_h * 2
-        converted = self._converted  # kept: frames come one after another
-        if converted is None or len(converted) < size:
-            converted = self._converted = (ctypes.c_uint8 * size)()
-        native.image_rgb888_to_rgb565(ctypes.cast(address + src_y * width * 3, pointer), width * clip_h,
-                                      ctypes.cast(converted, pointer))
-        source = memoryview(converted).cast("B")[:size]
-        buf = self._buffer
-        row_bytes = clip_w * 2
-        if clip_w == width == self.Width:
-            at = dst_y * self.Width * 2
-            buf[at:at + row_bytes * clip_h] = source
-            return
-        for row in range(clip_h):
-            src = (row * width + src_x) * 2
-            dst = ((dst_y + row) * self.Width + dst_x) * 2
-            buf[dst:dst + row_bytes] = source[src:src + row_bytes]
+    def _draw_pixels(self, source, source_format, width, height, x, y):
+        # width x height pixels into this canvas at (x, y): libendpoint clips
+        # and converts them to the canvas's format in one call (a Python loop
+        # is seconds per frame)
+        canvas = self._canvas()
+        native.canvas_draw_pixels(source, int(source_format), int(width), int(height),
+                                  canvas, int(self.PixelFormat), self.Width, self.Height, int(x), int(y))
+        del canvas
 
     def _stamp_glyph_monochrome(self, glyph, gw, gh, dst_x, dst_y, lit):
         # Stamp an 8-bit grayscale glyph bitmap into a 1bpp Monochrome canvas.
@@ -597,51 +565,10 @@ class Canvas:
                     buf[off] &= ~(1 << bit) & 0xFF
 
     def _alpha_blend_glyph(self, glyph, gw, gh, dst_x, dst_y, color):
-        # Alpha-blends an 8-bit grayscale glyph bitmap over the current RGB565
-        # canvas at (dst_x, dst_y). `glyph` is a ctypes POINTER(c_uint8).
-        src_x0 = max(0, -dst_x)
-        src_y0 = max(0, -dst_y)
-        dst_x0 = dst_x + src_x0
-        dst_y0 = dst_y + src_y0
-        clip_w = min(gw - src_x0, self.Width - dst_x0)
-        clip_h = min(gh - src_y0, self.Height - dst_y0)
-        if clip_w <= 0 or clip_h <= 0:
-            return
-
-        src_r, src_g, src_b = color.R, color.G, color.B
-        dst_stride = self.Width * 2
-        buf = self._buffer
-        # The glyph as bytes once (indexing a ctypes pointer per pixel is
-        # slow), and each blend worked out once: text sits on few colours.
-        alpha = ctypes.string_at(glyph, gw * gh)
-        full = ((src_r & 0xF8) << 8) | ((src_g & 0xFC) << 3) | (src_b >> 3)
-        full_lo, full_hi = full & 0xFF, full >> 8
-        blended = {}
-
-        for row in range(clip_h):
-            src_row = (src_y0 + row) * gw + src_x0
-            dst_row = (dst_y0 + row) * dst_stride + dst_x0 * 2
-            for col in range(clip_w):
-                a = alpha[src_row + col]
-                if a == 0:
-                    continue
-                dst_off = dst_row + col * 2
-                if a == 255:
-                    buf[dst_off] = full_lo
-                    buf[dst_off + 1] = full_hi
-                    continue
-                old = buf[dst_off] | (buf[dst_off + 1] << 8)
-                key = (old << 8) | a
-                px = blended.get(key)
-                if px is None:
-                    old_r = ((old >> 11) & 0x1F) << 3
-                    old_g = ((old >> 5)  & 0x3F) << 2
-                    old_b = (old        & 0x1F) << 3
-                    inv = 255 - a
-                    r = (src_r * a + old_r * inv) // 255
-                    g = (src_g * a + old_g * inv) // 255
-                    b = (src_b * a + old_b * inv) // 255
-                    px = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
-                    blended[key] = px
-                buf[dst_off] = px & 0xFF
-                buf[dst_off + 1] = px >> 8
+        # Blends an 8-bit grayscale glyph bitmap over the canvas at (dst_x,
+        # dst_y), in libendpoint. `glyph` is a ctypes POINTER(c_uint8).
+        canvas = self._canvas()
+        native.canvas_blend_glyph(glyph, int(gw), int(gh), canvas, int(self.PixelFormat),
+                                  self.Width, self.Height, int(dst_x), int(dst_y),
+                                  color.R, color.G, color.B)
+        del canvas

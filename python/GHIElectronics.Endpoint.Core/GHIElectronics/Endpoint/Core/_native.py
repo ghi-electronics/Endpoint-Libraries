@@ -439,6 +439,12 @@ _FUNCTIONS = {
     # pixels_convert: the same, from a display pixel format to a display's
     # bits per pixel (DisplayController.Flush on a 24 or 32 bpp display)
     "pixels_convert": [_bytes_ptr, _int, _bytes_ptr, _int, _int],
+    # Canvas.DrawImage: a block of pixels into a canvas buffer, clipped and
+    # converted to the canvas's format (Drawing's PixelFormat; 103 is the
+    # decoder's R, G, B). image_swap_red_blue: R, G, B to B, G, R in place.
+    "canvas_draw_pixels": [_bytes_ptr, _int, _int, _int, _bytes_ptr, _int, _int, _int, _int, _int],
+    "image_swap_red_blue": [_bytes_ptr, _int],
+    "canvas_blend_glyph": [_bytes_ptr, _int, _int, _bytes_ptr, _int, _int, _int, _int, _int, _int, _int, _int],
     "font_init": [_bytes_ptr, _int, _out_handle],
     "font_metrics": [_handle, _int, _out_int, _out_int, _out_int],
     "font_rasterize": [_handle, _int, _int, _out_bytes_ptr, _out_int, _out_int, _out_int, _out_int, _out_int],

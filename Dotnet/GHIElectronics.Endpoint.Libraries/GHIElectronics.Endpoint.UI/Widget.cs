@@ -109,14 +109,12 @@ public abstract class Widget : IDisposable {
             throw new NotSupportedException(
                 $"SetBackgroundImage(Image): source format {image.PixelFormat} not yet supported (Rgb888 only).");
         }
-        var src = image.Pixels;
         int w = image.Width, h = image.Height;
         var rgb565 = new byte[w * h * 2];
-        for (int i = 0, j = 0; i < src.Length; i += 3, j += 2) {
-            byte r = src[i], g = src[i + 1], b = src[i + 2];
-            ushort px = (ushort)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
-            rgb565[j]     = (byte)px;
-            rgb565[j + 1] = (byte)(px >> 8);
+        fixed (byte* source = image.Pixels, target = rgb565) {
+            // Rgb888 (B, G, R) to Rgb565, in libendpoint
+            Libendpoint.Check(Libendpoint.CanvasDrawPixels(source, (int)Drawing.PixelFormat.Rgb888, w, h,
+                target, (int)Drawing.PixelFormat.Rgb565, w, h, 0, 0));
         }
         SetBackgroundImage(rgb565, w, h);
     }

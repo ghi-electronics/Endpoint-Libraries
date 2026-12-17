@@ -647,6 +647,20 @@ int endpoint_ui_listbox_clear(void* lb);
 int  endpoint_image_decode(const uint8_t* data, int length,
                            uint8_t** pixels, int* width, int* height);
 void endpoint_image_free(uint8_t* pixels);
+// Canvas.DrawImage: a width x height block of pixels into a canvas buffer at
+// (x, y), clipped and converted to the canvas's format. Formats are Drawing's
+// PixelFormat (2 Rgb565, 3 Rgb888, 4 Argb8888); source format 103 is the
+// decoder's R, G, B order.
+int  endpoint_canvas_draw_pixels(const uint8_t* source, int sourceFormat, int width, int height,
+                                 uint8_t* canvas, int canvasFormat, int canvasWidth, int canvasHeight,
+                                 int x, int y);
+// Canvas.DrawText: one rasterized glyph (8-bit coverage) blended in a color
+// over a Rgb565, Rgb888 or Argb8888 canvas buffer at (x, y), clipped
+int  endpoint_canvas_blend_glyph(const uint8_t* glyph, int glyphWidth, int glyphHeight,
+                                 uint8_t* canvas, int canvasFormat, int canvasWidth, int canvasHeight,
+                                 int x, int y, int red, int green, int blue);
+// R, G, B (endpoint_image_decode's order) to B, G, R (Drawing's Rgb888), in place
+int  endpoint_image_swap_red_blue(uint8_t* pixels, int pixelCount);
 int  endpoint_font_init(const uint8_t* ttfData, int length, void** out_handle);
 void endpoint_font_free(void* handle);
 int  endpoint_font_metrics(void* handle, int sizePx,

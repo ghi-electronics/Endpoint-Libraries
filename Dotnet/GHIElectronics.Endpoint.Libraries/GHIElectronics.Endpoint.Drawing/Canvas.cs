@@ -70,7 +70,7 @@ namespace GHIElectronics.Endpoint.Drawing {
             _ => throw new ArgumentOutOfRangeException(nameof(f), f, "Unsupported pixel format"),
         };
 
-        // ---------- draw primitives (managed prototype) -------------------
+        // ---------- draw primitives -------------------
 
         /// <summary>Fill the whole buffer with a single color.</summary>
         public void Clear(Color color) {
@@ -84,19 +84,17 @@ namespace GHIElectronics.Endpoint.Drawing {
                     System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ushort>(this.buffer.AsSpan()).Fill(ToRgb565(color));
                     break;
                 case PixelFormat.Rgb888:
+                    // B, G, R, as the display and System.Drawing store it
                     for (int i = 0; i < this.buffer.Length; i += 3) {
-                        this.buffer[i]     = color.R;
+                        this.buffer[i]     = color.B;
                         this.buffer[i + 1] = color.G;
-                        this.buffer[i + 2] = color.B;
+                        this.buffer[i + 2] = color.R;
                     }
                     break;
                 case PixelFormat.Argb8888:
-                    for (int i = 0; i < this.buffer.Length; i += 4) {
-                        this.buffer[i]     = color.A;
-                        this.buffer[i + 1] = color.R;
-                        this.buffer[i + 2] = color.G;
-                        this.buffer[i + 3] = color.B;
-                    }
+                    // B, G, R, A, as the display and System.Drawing store it
+                    System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(this.buffer.AsSpan())
+                        .Fill((uint)(color.B | (color.G << 8) | (color.R << 16) | (color.A << 24)));
                     break;
             }
         }
@@ -125,17 +123,17 @@ namespace GHIElectronics.Endpoint.Drawing {
                 }
                 case PixelFormat.Rgb888: {
                     int i = (y * this.Width + x) * 3;
-                    this.buffer[i]     = color.R;
+                    this.buffer[i]     = color.B;
                     this.buffer[i + 1] = color.G;
-                    this.buffer[i + 2] = color.B;
+                    this.buffer[i + 2] = color.R;
                     break;
                 }
                 case PixelFormat.Argb8888: {
                     int i = (y * this.Width + x) * 4;
-                    this.buffer[i]     = color.A;
-                    this.buffer[i + 1] = color.R;
-                    this.buffer[i + 2] = color.G;
-                    this.buffer[i + 3] = color.B;
+                    this.buffer[i]     = color.B;
+                    this.buffer[i + 1] = color.G;
+                    this.buffer[i + 2] = color.R;
+                    this.buffer[i + 3] = color.A;
                     break;
                 }
             }
@@ -195,11 +193,10 @@ namespace GHIElectronics.Endpoint.Drawing {
 
         /// <summary>
         /// Draw an arc between two angles (0° = east, growing counter-clockwise).
-        /// Planned; not implemented in the managed prototype. Needs LVGL
-        /// native backend.
+        /// Not available yet: throws <see cref="NotImplementedException"/>.
         /// </summary>
         public void DrawArc(int cx, int cy, int radius, int startDeg, int endDeg, Color color, int thickness = 1) =>
-            throw new NotImplementedException("DrawArc is pending the LVGL-backed native implementation.");
+            throw new NotImplementedException("DrawArc is not available yet.");
 
         /// <summary>
         /// Rasterize <paramref name="text"/> with <paramref name="font"/> at
@@ -213,10 +210,6 @@ namespace GHIElectronics.Endpoint.Drawing {
             ObjectDisposedException.ThrowIf(this.disposed, this);
             ArgumentNullException.ThrowIfNull(text);
             ArgumentNullException.ThrowIfNull(font);
-            if (this.PixelFormat != PixelFormat.Rgb565 && this.PixelFormat != PixelFormat.Monochrome) {
-                throw new NotSupportedException(
-                    $"DrawText into a {this.PixelFormat} canvas is not implemented (Rgb565 and Monochrome targets only).");
-            }
             if (sizePx <= 0 || text.Length == 0) return;
 
             Libendpoint.Check(Libendpoint.FontMetrics(font.Handle, sizePx,
@@ -281,11 +274,21 @@ namespace GHIElectronics.Endpoint.Drawing {
         /// </code>
         /// </example>
         public void DrawImage(byte[] fileBytes, int x, int y) {
-            ObjectDisposedException.ThrowIf(this.disposed, this);
             ArgumentNullException.ThrowIfNull(fileBytes);
+            this.DrawImage(fileBytes.AsSpan(), x, y);
+        }
+
+        /// <summary>
+        /// The same as <see cref="DrawImage(byte[], int, int)"/>, for image file
+        /// bytes that are part of a larger buffer, such as one frame of a
+        /// video file: no copy is made.
+        /// </summary>
+        public void DrawImage(ReadOnlySpan<byte> fileBytes, int x, int y) {
+            ObjectDisposedException.ThrowIf(this.disposed, this);
             if (fileBytes.Length == 0) {
                 throw new ArgumentException("Image file bytes are empty.", nameof(fileBytes));
             }
+            this.CheckImageTarget();
 
             byte* pixels;
             int w, h;
@@ -293,12 +296,8 @@ namespace GHIElectronics.Endpoint.Drawing {
                 Libendpoint.Check(Libendpoint.ImageDecode(src, fileBytes.Length, out pixels, out w, out h));
             }
             try {
-                if (this.PixelFormat != PixelFormat.Rgb565) {
-                    throw new NotSupportedException(
-                        $"DrawImage into a {this.PixelFormat} canvas is not implemented in the managed prototype (Rgb565 target only).");
-                }
                 // Straight from the decoder's buffer into the canvas, converted natively
-                BlitRgb888(pixels, x, y, w, h);
+                this.DrawPixels(pixels, Libendpoint.DecoderRgb888, w, h, x, y);
             }
             finally {
                 Libendpoint.ImageFree(pixels);
@@ -317,62 +316,33 @@ namespace GHIElectronics.Endpoint.Drawing {
             ObjectDisposedException.ThrowIf(this.disposed, this);
             ArgumentNullException.ThrowIfNull(pixels);
             if (width <= 0 || height <= 0) return;
-            if (this.PixelFormat != PixelFormat.Rgb565) {
-                throw new NotSupportedException(
-                    $"DrawImage into a {this.PixelFormat} canvas is not implemented in the managed prototype (Rgb565 target only).");
-            }
+            this.CheckImageTarget();
             int srcBpp = format switch {
                 PixelFormat.Rgb565 => 2,
                 PixelFormat.Rgb888 => 3,
                 _ => throw new NotSupportedException(
-                    $"DrawImage source format {format} is not implemented in the managed prototype (Rgb565 and Rgb888 only).")
+                    $"DrawImage takes Rgb565 or Rgb888 pixels, not {format}.")
             };
             if (pixels.Length < width * height * srcBpp) {
                 throw new ArgumentException("Pixel buffer is smaller than width * height * bytes-per-pixel.");
             }
-
-            // Clip the (x, y, width, height) rectangle to the canvas bounds.
-            int srcX = Math.Max(0, -x);
-            int srcY = Math.Max(0, -y);
-            int dstX = x + srcX;
-            int dstY = y + srcY;
-            int clipW = Math.Min(width  - srcX, this.Width  - dstX);
-            int clipH = Math.Min(height - srcY, this.Height - dstY);
-            if (clipW <= 0 || clipH <= 0) return;
-
-            int srcStride = width * srcBpp;
-            int dstStride = this.Width * 2;
-
-            if (format == PixelFormat.Rgb888) {
-                fixed (byte* source = pixels) {
-                    BlitRgb888(source, x, y, width, height);
-                }
-                return;
-            }
-            for (int row = 0; row < clipH; row++) {
-                int srcRow = (srcY + row) * srcStride + srcX * srcBpp;
-                int dstRow = (dstY + row) * dstStride + dstX * 2;
-                System.Buffer.BlockCopy(pixels, srcRow, this.buffer, dstRow, clipW * 2);
+            fixed (byte* source = pixels) {
+                this.DrawPixels(source, (int)format, width, height, x, y);
             }
         }
 
-        // RGB888 pixels (width x height) into this Rgb565 canvas at (x, y),
-        // clipped, one row per native call: libendpoint converts a 640x480
-        // frame in a few milliseconds.
-        private void BlitRgb888(byte* pixels, int x, int y, int width, int height) {
-            int srcX = Math.Max(0, -x);
-            int srcY = Math.Max(0, -y);
-            int dstX = x + srcX;
-            int dstY = y + srcY;
-            int clipW = Math.Min(width  - srcX, this.Width  - dstX);
-            int clipH = Math.Min(height - srcY, this.Height - dstY);
-            if (clipW <= 0 || clipH <= 0) return;
-            fixed (byte* destination = this.buffer) {
-                for (int row = 0; row < clipH; row++) {
-                    byte* source = pixels + ((long)(srcY + row) * width + srcX) * 3;
-                    byte* target = destination + ((long)(dstY + row) * this.Width + dstX) * 2;
-                    Libendpoint.Check(Libendpoint.ImageRgb888ToRgb565(source, clipW, target));
-                }
+        private void CheckImageTarget() {
+            if (this.PixelFormat == PixelFormat.Monochrome) {
+                throw new NotSupportedException("DrawImage draws only into an Rgb565, Rgb888 or Argb8888 canvas, not Monochrome.");
+            }
+        }
+
+        // width x height pixels into this canvas at (x, y): libendpoint clips
+        // and converts them to the canvas's format in one call
+        private void DrawPixels(byte* source, int sourceFormat, int width, int height, int x, int y) {
+            fixed (byte* canvas = this.buffer) {
+                Libendpoint.Check(Libendpoint.CanvasDrawPixels(source, sourceFormat, width, height,
+                    canvas, (int)this.PixelFormat, this.Width, this.Height, x, y));
             }
         }
 
@@ -419,33 +389,42 @@ namespace GHIElectronics.Endpoint.Drawing {
             if (clipW <= 0 || clipH <= 0) return;
 
             int srcR = color.R, srcG = color.G, srcB = color.B;
-            int dstStride = this.Width * 2;
+            int bpp = this.PixelFormat switch {
+                PixelFormat.Rgb565 => 2,
+                PixelFormat.Rgb888 => 3,
+                _ => 4,
+            };
+            int dstStride = this.Width * bpp;
 
             for (int row = 0; row < clipH; row++) {
                 int srcRow = (srcY0 + row) * gw + srcX0;
-                int dstRow = (dstY0 + row) * dstStride + dstX0 * 2;
+                int dstRow = (dstY0 + row) * dstStride + dstX0 * bpp;
                 for (int col = 0; col < clipW; col++) {
                     int a = glyph[srcRow + col];
                     if (a == 0) continue;
-                    int dstOff = dstRow + col * 2;
-                    if (a == 255) {
-                        ushort px = (ushort)(((srcR & 0xF8) << 8) | ((srcG & 0xFC) << 3) | (srcB >> 3));
-                        this.buffer[dstOff]     = (byte)px;
-                        this.buffer[dstOff + 1] = (byte)(px >> 8);
-                    }
-                    else {
-                        // Unpack existing RGB565 pixel, blend, pack back.
-                        ushort old = (ushort)(this.buffer[dstOff] | (this.buffer[dstOff + 1] << 8));
-                        int oldR = ((old >> 11) & 0x1F) << 3;
-                        int oldG = ((old >> 5)  & 0x3F) << 2;
-                        int oldB = (old        & 0x1F) << 3;
-                        int inv  = 255 - a;
-                        int r = (srcR * a + oldR * inv) / 255;
-                        int g = (srcG * a + oldG * inv) / 255;
-                        int b = (srcB * a + oldB * inv) / 255;
+                    int dstOff = dstRow + col * bpp;
+                    int inv = 255 - a;
+                    if (bpp == 2) {
+                        int r = srcR, g = srcG, b = srcB;
+                        if (a != 255) {
+                            // Unpack the RGB565 pixel there, blend, pack back
+                            ushort old = (ushort)(this.buffer[dstOff] | (this.buffer[dstOff + 1] << 8));
+                            r = (srcR * a + (((old >> 11) & 0x1F) << 3) * inv) / 255;
+                            g = (srcG * a + (((old >> 5) & 0x3F) << 2) * inv) / 255;
+                            b = (srcB * a + ((old & 0x1F) << 3) * inv) / 255;
+                        }
                         ushort px = (ushort)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
                         this.buffer[dstOff]     = (byte)px;
                         this.buffer[dstOff + 1] = (byte)(px >> 8);
+                    } else {
+                        // B, G, R (, A)
+                        this.buffer[dstOff]     = (byte)((srcB * a + this.buffer[dstOff]     * inv) / 255);
+                        this.buffer[dstOff + 1] = (byte)((srcG * a + this.buffer[dstOff + 1] * inv) / 255);
+                        this.buffer[dstOff + 2] = (byte)((srcR * a + this.buffer[dstOff + 2] * inv) / 255);
+                        if (bpp == 4) {
+                            // The text is opaque: it adds its coverage to the alpha there
+                            this.buffer[dstOff + 3] = (byte)(a + this.buffer[dstOff + 3] * inv / 255);
+                        }
                     }
                 }
             }

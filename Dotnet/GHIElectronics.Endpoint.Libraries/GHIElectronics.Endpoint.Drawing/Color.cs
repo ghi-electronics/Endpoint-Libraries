@@ -31,12 +31,13 @@ namespace GHIElectronics.Endpoint.Drawing {
         public static Color FromRgb(uint rgb) =>
             new((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
-        // Common colors. Names match System.Drawing / CSS where they overlap.
+        // Common colors, with the same names and values as System.Drawing.Color
         public static Color Transparent => new(0, 0, 0, 0);
         public static Color Black       => new(0x00, 0x00, 0x00);
         public static Color White       => new(0xFF, 0xFF, 0xFF);
         public static Color Red         => new(0xFF, 0x00, 0x00);
-        public static Color Green       => new(0x00, 0xFF, 0x00);
+        public static Color Green       => new(0x00, 0x80, 0x00);
+        public static Color Lime        => new(0x00, 0xFF, 0x00);
         public static Color Blue        => new(0x00, 0x00, 0xFF);
         public static Color Yellow      => new(0xFF, 0xFF, 0x00);
         public static Color Cyan        => new(0x00, 0xFF, 0xFF);

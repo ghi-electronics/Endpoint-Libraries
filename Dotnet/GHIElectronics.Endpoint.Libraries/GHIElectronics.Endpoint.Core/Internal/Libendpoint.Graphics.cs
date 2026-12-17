@@ -15,6 +15,18 @@ namespace GHIElectronics.Endpoint.Core.Internal {
         [LibraryImport(Library, EntryPoint = "endpoint_image_rgb888_to_rgb565")]
         public static partial int ImageRgb888ToRgb565(byte* source, int pixelCount, byte* destination);
 
+        // Canvas.DrawImage: a block of pixels into a canvas buffer, clipped and
+        // converted. Formats are Drawing's PixelFormat; 103 is the decoder's R, G, B.
+        public const int DecoderRgb888 = 103;
+
+        [LibraryImport(Library, EntryPoint = "endpoint_canvas_draw_pixels")]
+        public static partial int CanvasDrawPixels(byte* source, int sourceFormat, int width, int height,
+                                                   byte* canvas, int canvasFormat, int canvasWidth, int canvasHeight,
+                                                   int x, int y);
+
+        [LibraryImport(Library, EntryPoint = "endpoint_image_swap_red_blue")]
+        public static partial int ImageSwapRedBlue(byte* pixels, int pixelCount);
+
         [LibraryImport(Library, EntryPoint = "endpoint_font_init")]
         public static partial int FontInit(byte* ttfData, int length, out nint handle);
 

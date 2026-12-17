@@ -238,12 +238,10 @@ public:
         const auto& src = image.Pixels();
         int w = image.Width(), h = image.Height();
         std::vector<uint8_t> rgb565(static_cast<size_t>(w) * h * 2);
-        for (size_t i = 0, j = 0; i + 3 <= src.size(); i += 3, j += 2) {
-            uint8_t r = src[i], g = src[i + 1], b = src[i + 2];
-            uint16_t px = static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
-            rgb565[j]     = static_cast<uint8_t>(px & 0xFF);
-            rgb565[j + 1] = static_cast<uint8_t>(px >> 8);
-        }
+        // Rgb888 (B, G, R) to Rgb565, in libendpoint
+        Core::detail::Check(endpoint_canvas_draw_pixels(src.data(),
+            static_cast<int>(Drawing::PixelFormat::Rgb888), w, h, rgb565.data(),
+            static_cast<int>(Drawing::PixelFormat::Rgb565), w, h, 0, 0));
         SetBackgroundImage(rgb565.data(), static_cast<int>(rgb565.size()), w, h);
     }
 
